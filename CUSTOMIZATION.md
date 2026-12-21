@@ -71,6 +71,19 @@ docker compose up -d
 
 两个值都接受 `0`–`3650` 的数值，非法值回退到默认值。`0` 没有宽限期，因此生产环境通常应保留正数。示例见 `docker/.env.example`；修改后需重启容器。
 
+### 3. Docker 部署覆盖与中转模型原生多模态
+
+- 部署覆盖：`docker/compose.override.yml`（已纳入仓库）给 `ds-bot` 设置最多 2 核 CPU，并把 UI 端口只绑定到 `127.0.0.1:${DSH_PORT:-3080}:3080`，由宿主机 Caddy 反向代理提供 HTTPS。Compose 会自动加载这个文件；如果上游以后也新增同名文件，需要把两边的内容合并而不是直接覆盖。
+- 自定义模型中转：`docker/data/cordis.patch.yml` 是运行时 `DATA_DIR` 下的 DSH home 级 patch（不在 Git 中），声明 OpenAI 兼容中转 `AMR Link`（`llm-pi-ai` / `providers.relay`）和默认模型 `agent-default-model`。密钥只从环境变量 `RELAY_API_KEY` 读取，不写入该文件。
+- 多模态：中转模型 `deepseek-v4.1-flash-eco-1214` 的 `input` 设为 `[text, image]`，让 DSH 和 DS Bot 把它视为原生支持图片输入的模型。**不要改回 `[text]`**，否则上传图片会被当作模型不支持，转而只能依赖 DeepSeek 官方 OCR 服务；已实测该中转接受 `image_url` 数据并返回 `HTTP 200`。DeepSeek 服务里的图片/文档 OCR 仍保持可选，不要求开启。
+- 重建镜像不会覆盖已有的 `docker/data`；如果重建或迁移 `DATA_DIR`，需要保留或重新放入 `cordis.patch.yml`，并重启容器让 patch 生效。
+
+#### 已纳入 Git 的最近本地修改
+
+- `8726954 Add local account login and deployment overrides`：自建账号登录、`docker/compose.override.yml` 和部署环境变量示例。
+- `d10d9ab Add persistent Bot retention and recycle bin`：持久 Bot 与回收站（含桌面端 Settings 接线）。
+- 本次补记：`docker/data/cordis.patch.yml` 的中转模型改为 `[text, image]` 原生多模态配置。
+
 ## 登录实现方式与上游风险
 
 该功能通过包装 DSH 的 `ctx.connection` 服务方法实现，没有修改 `/usr/local/lib/node_modules` 下的 DSH 文件：
@@ -116,6 +129,8 @@ docker compose up -d
    - `ds-bot/src/client/kept-private.js` 中的 `RecycleBinSection`、Settings/Bot Settings 接线和六种语言文案
    - `app/ui/src/settings-pages-lazy.js`：`RecycleBinSection` 的 lazy export
    - `docker/.env.example`：账号和保留期环境变量注释
+   - `docker/compose.override.yml`：2 核 CPU 上限和 loopback 端口绑定；不要被上游同名文件覆盖
+   - `docker/data/cordis.patch.yml`：运行时文件（不在 Git 中），确认模型中转、默认模型和 `input: [text, image]` 仍然存在
 3. 如果上游改动了 DSH 或 DS Bot 的认证/连接服务，必须对照新代码检查上面列出的 `admit` / `authorizeIndex` / `authorizeConnect` / `authenticatedUrl` / `browserPeer` 签名与调用方；如果方法名、返回结构或路由注册方式发生变化，适配 `account-auth.js` 并更新测试。
 4. 如果上游改动了 Bot 生命期、会话归档或 Settings，必须重新检查“保留策略实现方式与上游风险”列出的接口，并运行 `ds-bot/test/roster.test.js`、`recycle-bin.test.js`、`bot-settings.test.js`、`settings-redesign.test.js` 和 `test/browser/recycle-bin.test.js`。桌面端还需运行 `app/test/lazy-boundaries-and-styles.test.mjs`。
 5. 运行检查并重新生成提交产物：
@@ -138,4 +153,5 @@ docker compose up -d
    - `/logout` 后会话失效
    - 不配置账号环境变量时不会把自己锁死（回退到自带登录）
    - 在**隔离测试数据目录**中用较短保留期验证：活动会推迟自动回收，持久/Private/豁免 Bot 不会被自动回收，回收后可恢复，过期后才永久删除
+   - 确认 `/data/cordis.patch.yml` 的中转模型仍为 `input: [text, image]`，并给 Bot 上传一张图片确认模型原生读取而不是提示不支持图片
 7. 最后更新本文件：写清本次适配的上游版本/提交、检查过的接口和验证结果。**这份文件和上述本地模块一样属于本地维护项，每次上游更新都要跟着维护。**

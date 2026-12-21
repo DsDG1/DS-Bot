@@ -1,6 +1,6 @@
-# Local deployment override (untracked; Compose loads it automatically next to
-# compose.yml). The upstream file publishes the UI on every host interface;
-# here it stays on loopback and Caddy reverse-proxies it over HTTPS.
+# Local deployment override (maintained locally; Compose loads it automatically
+# next to compose.yml). The upstream file publishes the UI on every host
+# interface; here it stays on loopback and Caddy reverse-proxies it over HTTPS.
 services:
   ds-bot:
     # Hard CPU cap: the container can use at most 2 cores, however many the host has.
