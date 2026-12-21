@@ -1,0 +1,9 @@
+# Local deployment override (untracked; Compose loads it automatically next to
+# compose.yml). The upstream file publishes the UI on every host interface;
+# here it stays on loopback and Caddy reverse-proxies it over HTTPS.
+services:
+  ds-bot:
+    # Hard CPU cap: the container can use at most 2 cores, however many the host has.
+    cpus: "2.0"
+    ports: !override
+      - "127.0.0.1:${DSH_PORT:-3080}:3080"
