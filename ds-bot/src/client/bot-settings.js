@@ -212,11 +212,14 @@ export function deleteConsequences(bot, roster) {
 // A Bot's settings as grouped cards: who it is (avatar, name, label), what it runs on
 // (model), what it does (instructions), its memory and tasks, its Main Bot role, its
 // sidebar place, and copies.
-export function BotSettingsForm({ bot, roster, actions, run, drawer = false }) {
+export function BotSettingsForm({ bot, roster, actions, run, drawer = false, onRecycled }) {
   const readOnly = Boolean(roster?.readOnly)
   const [editing, setEditing] = useState(false)
   const [editorShown, editorLeaving] = useLinger(editing && !readOnly, 120)
   const [confirming, setConfirming] = useState(false)
+  const [recycleConfirming, setRecycleConfirming] = useState(false)
+  const [recycling, setRecycling] = useState(false)
+  const recyclingPending = useRef(false)
   const { presets, dsBotDefault, error: presetError, refresh: refreshPresets } = useAgentPresets(actions)
   const [savingPreset, setSavingPreset] = useState(false)
   const [savingCodeMode, setSavingCodeMode] = useState(false)
@@ -226,7 +229,13 @@ export function BotSettingsForm({ bot, roster, actions, run, drawer = false }) {
     const timer = setTimeout(() => setConfirming(false), 4000)
     return () => clearTimeout(timer)
   }, [confirming])
+  useEffect(() => {
+    if (!recycleConfirming) return undefined
+    const timer = setTimeout(() => setRecycleConfirming(false), 4000)
+    return () => clearTimeout(timer)
+  }, [recycleConfirming])
   const isMainBot = isMainOf(roster, bot.id)
+  const isPersistent = roster.persistentBotId === bot.id
   const onlyMain = isMainBot && (roster.mainBotIds ?? []).length === 1
   const isTile = roster.mainBotId === bot.id
   const inGroup = (roster.rooms ?? []).some(room => room.members?.includes(bot.id))
@@ -249,6 +258,28 @@ export function BotSettingsForm({ bot, roster, actions, run, drawer = false }) {
   }
   const duplicate = () => (readOnly ? undefined : run(actions.duplicateBot(bot.id).then(copy => actions.openSession(copy.id))))
   const remove = () => { if (readOnly) return; if (confirming) void run(actions.deleteBot(bot.id)); else setConfirming(true) }
+  const recycle = (event) => {
+    if (readOnly || recyclingPending.current || event?.detail > 1) return
+    if (!recycleConfirming) {
+      setRecycleConfirming(true)
+      return
+    }
+    setRecycleConfirming(false)
+    recyclingPending.current = true
+    setRecycling(true)
+    void Promise.resolve()
+      .then(() => run(actions.recycleBot(bot.id)))
+      .catch(() => false)
+      .then(ok => {
+        if (ok === false) return
+        if (drawer) onRecycled?.()
+        else actions.openSettings('bots')
+      })
+      .finally(() => {
+        recyclingPending.current = false
+        setRecycling(false)
+      })
+  }
   const modelNote = modelHint(bot, roster)
   // DSH settings can change the model list at any time; the hint should match it.
   useEffect(() => { void actions.refreshModels?.() }, [bot.id])
@@ -261,7 +292,7 @@ export function BotSettingsForm({ bot, roster, actions, run, drawer = false }) {
         editorShown ? h(AvatarEditor, { bot, actions, run, onClose: closeEditor, leaving: editorLeaving }) : null),
       h('div', { className: 'bt-bs-who' },
         h('span', { className: 'bt-bs-name' }, bot.name),
-        h('span', { className: 'bt-bs-sub' }, [bot.role, isMainBot ? t('Main Bot') : ''].filter(Boolean).join(' · ') || t('Bot')))),
+        h('span', { className: 'bt-bs-sub' }, [bot.role, isMainBot ? t('Main Bot') : '', isPersistent ? t('Persistent Bot') : ''].filter(Boolean).join(' · ') || t('Bot')))),
     h(Card, { title: t('Profile') },
       h(Row, { label: t('Name') }, h(InlineText, { label: t('Name'), value: bot.name, placeholder: 'Bob', required: true, maxLength: 40, disabled: readOnly, onSave: name => save({ name }) })),
       h(Row, { label: t('Label') }, h(InlineText, { label: t('Label'), value: bot.role, placeholder: t('Research, admin…'), maxLength: 24, disabled: readOnly, onSave: role => save({ role }) }))),
@@ -309,6 +340,35 @@ export function BotSettingsForm({ bot, roster, actions, run, drawer = false }) {
         disabled: readOnly || (bot.private !== true && (isMainBot || inGroup || !bot.workDir || bot.extraDirs?.length > 0)),
         onChange: value => save({ private: value }),
       })),
+    h(Card, { title: t('Retention') },
+      h(SwitchRow, {
+        label: t('Persistent Bot'),
+        hint: isPersistent ? t('This Bot stays active and is never recycled automatically.') : t('Make this the one Bot that never recycles automatically.'),
+        on: isPersistent,
+        disabled: readOnly || isPersistent,
+        onChange: on => { if (on) save({ persistent: true }) },
+      }),
+      h(SwitchRow, {
+        label: t('Automatic recycling'),
+        hint: isPersistent ? t('Persistent Bots never recycle.') : bot.private === true ? t('Private Bots are excluded from recycling.') : t('After {days} days without any chat, move this Bot to the Recycle Bin.', { days: roster.idleDays ?? 3 }),
+        on: !isPersistent && bot.private !== true && bot.autoRecycle !== false,
+        disabled: readOnly || isPersistent || bot.private === true,
+        onChange: value => save({ autoRecycle: value }),
+      }),
+      isPersistent || bot.private === true ? null : h('button', {
+        type: 'button',
+        className: 'bt-set-row bt-bs-row bt-bs-danger',
+        disabled: readOnly || recycling,
+        'aria-busy': recycling || undefined,
+        'data-confirm': recycleConfirming && !recycling || undefined,
+        onClick: recycle,
+      },
+      h('span', { className: 'bt-set-copy' },
+        h('span', { className: 'bt-bs-label' }, recycling ? t('Working…') : recycleConfirming ? t('Recycle {name}?', { name: bot.name }) : t('Recycle Bot')),
+        h('span', { className: 'bt-set-hint' }, recycleConfirming
+          ? t('Click again to recycle. You can restore it for {days} days.', { days: roster.purgeDays ?? 30 })
+          : t('Archive its sessions and keep them restorable for {days} days.', { days: roster.purgeDays ?? 30 }))),
+      h('span', { className: 'bt-chevron' }, h(ChevronRightIcon)))),
     h(Card, { title: t('Instructions') },
       h(Row, { label: t('What this Bot does'), stack: true },
         h(InlineText, { label: t('Instructions'), value: bot.instructions, multiline: true, disabled: readOnly, placeholder: t('What this Bot is responsible for…'), onSave: instructions => save({ instructions }) }))),
@@ -339,7 +399,7 @@ export function BotSettingsForm({ bot, roster, actions, run, drawer = false }) {
       bot.private === true ? null : h('button', { type: 'button', className: 'bt-set-row bt-bs-row', disabled: readOnly, onClick: duplicate },
         h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-bs-label' }, t('Duplicate')), h('span', { className: 'bt-set-hint' }, t('A copy with the same job and model, and fresh memory.'))),
         h('span', { className: 'bt-chevron' }, h(ChevronRightIcon))),
-      isMainBot ? null : h('button', { type: 'button', className: 'bt-set-row bt-bs-row bt-bs-danger', disabled: readOnly, 'data-confirm': confirming || undefined, onClick: remove },
+      isMainBot || isPersistent ? null : h('button', { type: 'button', className: 'bt-set-row bt-bs-row bt-bs-danger', disabled: readOnly, 'data-confirm': confirming || undefined, onClick: remove },
         h('span', { className: 'bt-set-copy' },
           h('span', { className: 'bt-bs-label' }, confirming ? t('Delete {name}?', { name: bot.name }) : t('Delete Bot')),
           confirming ? h('span', { className: 'bt-set-hint' }, [t('Click again to delete. Its chats are archived.'), ...deleteConsequences(bot, roster)].join(' ')) : null),

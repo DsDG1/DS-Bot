@@ -3472,7 +3472,26 @@ var init_zh = __esm({
       "Context usage": "上下文占用",
       "Context": "上下文",
       "Free": "剩余",
-      "Reading session history timed out. Try again.": "读取会话历史超时，请重试。"
+      "Reading session history timed out. Try again.": "读取会话历史超时，请重试。",
+      "Retention": "保留策略",
+      "Persistent Bot": "持久 Bot",
+      "The only Bot that never moves to the Recycle Bin automatically.": "唯一不会自动移入回收站的 Bot。",
+      "Recycle Bin · {count}": "回收站 · {count}",
+      "Click again to delete permanently. This cannot be undone.": "再点一次将永久删除，且无法撤销。",
+      "Restore by {date}. Chats, memory and group memberships are kept.": "请于 {date} 前恢复。对话、记忆和群成员关系会保留。",
+      "Delete forever?": "永久删除？",
+      "Delete forever": "永久删除",
+      "After {days} days, recycled Bots are deleted permanently.": "回收 {days} 天后，回收站中的 Bot 将被永久删除。",
+      "This Bot stays active and is never recycled automatically.": "此 Bot 将始终保留，不会自动回收。",
+      "Make this the one Bot that never recycles automatically.": "将此 Bot 设为唯一不会自动回收的 Bot。",
+      "Persistent Bots never recycle.": "持久 Bot 不会被回收。",
+      "Private Bots are excluded from recycling.": "隐私 Bot 不参与回收。",
+      "After {days} days without any chat, move this Bot to the Recycle Bin.": "连续 {days} 天没有任何对话后，此 Bot 会移入回收站。",
+      "Automatic recycling": "自动回收",
+      "Recycle {name}?": "将 {name} 移入回收站？",
+      "Recycle Bot": "回收 Bot",
+      "Click again to recycle. You can restore it for {days} days.": "再点一次移入回收站。你可以在 {days} 天内恢复。",
+      "Archive its sessions and keep them restorable for {days} days.": "归档其会话，并在 {days} 天内保留恢复入口。"
     };
     HOST_ERRORS = [
       [/^These appearance fields can only be changed on this computer: (.+)$/, "这些外观设置只能在电脑上修改：$1"],
@@ -8201,7 +8220,26 @@ var init_ja = __esm({
       "Title": "タイトル",
       "Owner": "担当",
       "Plugin": "プラグイン",
-      "Reading session history timed out. Try again.": "セッション履歴の読み込みがタイムアウトしました。もう一度お試しください。"
+      "Reading session history timed out. Try again.": "セッション履歴の読み込みがタイムアウトしました。もう一度お試しください。",
+      "Retention": "保持ポリシー",
+      "Persistent Bot": "永続 Bot",
+      "The only Bot that never moves to the Recycle Bin automatically.": "自動的にごみ箱へ移動しない唯一の Bot です。",
+      "Recycle Bin · {count}": "ごみ箱 · {count}",
+      "Click again to delete permanently. This cannot be undone.": "もう一度クリックすると完全に削除されます。この操作は元に戻せません。",
+      "Restore by {date}. Chats, memory and group memberships are kept.": "{date} までに復元できます。チャット、メモリ、グループメンバーシップは保持されます。",
+      "Delete forever?": "完全に削除しますか？",
+      "Delete forever": "完全に削除",
+      "After {days} days, recycled Bots are deleted permanently.": "ごみ箱に入ってから {days} 日が経過すると、Bot は完全に削除されます。",
+      "This Bot stays active and is never recycled automatically.": "この Bot は常に保持され、自動でごみ箱に移動することはありません。",
+      "Make this the one Bot that never recycles automatically.": "この Bot を、自動ごみ箱移動の対象外にする唯一の Bot に設定します。",
+      "Persistent Bots never recycle.": "永続 Bot はごみ箱に移動しません。",
+      "Private Bots are excluded from recycling.": "プライベート Bot はごみ箱移動の対象外です。",
+      "After {days} days without any chat, move this Bot to the Recycle Bin.": "{days} 日間まったく会話がないと、この Bot はごみ箱に移動します。",
+      "Automatic recycling": "自動ごみ箱移動",
+      "Recycle {name}?": "{name} をごみ箱に移動しますか？",
+      "Recycle Bot": "Bot をごみ箱に移動",
+      "Click again to recycle. You can restore it for {days} days.": "もう一度クリックするとごみ箱に移動します。{days} 日以内なら復元できます。",
+      "Archive its sessions and keep them restorable for {days} days.": "セッションをアーカイブし、{days} 日間は復元できるようにします。"
     };
     HOST_ERRORS_JA = [
       [/^These appearance fields can only be changed on this computer: (.+)$/, "これらの外観設定はこのコンピューターでのみ変更できます: $1"],
@@ -12899,7 +12937,26 @@ var init_ko = __esm({
       "Title": "제목",
       "Owner": "담당자",
       "Plugin": "플러그인",
-      "Reading session history timed out. Try again.": "세션 기록을 읽는 중 시간이 초과되었습니다. 다시 시도해 주세요."
+      "Reading session history timed out. Try again.": "세션 기록을 읽는 중 시간이 초과되었습니다. 다시 시도해 주세요.",
+      "Retention": "보존 정책",
+      "Persistent Bot": "영구 Bot",
+      "The only Bot that never moves to the Recycle Bin automatically.": "자동으로 휴지통에 이동하지 않는 유일한 Bot입니다.",
+      "Recycle Bin · {count}": "휴지통 · {count}",
+      "Click again to delete permanently. This cannot be undone.": "다시 클릭하면 영구 삭제되며 되돌릴 수 없습니다.",
+      "Restore by {date}. Chats, memory and group memberships are kept.": "{date}까지 복원할 수 있습니다. 대화, 메모리 및 그룹 멤버십이 보관됩니다.",
+      "Delete forever?": "영구 삭제할까요?",
+      "Delete forever": "영구 삭제",
+      "After {days} days, recycled Bots are deleted permanently.": "휴지통에 들어간 지 {days}일이 지나면 Bot이 영구 삭제됩니다.",
+      "This Bot stays active and is never recycled automatically.": "이 Bot은 항상 유지되며 자동으로 휴지통에 이동하지 않습니다.",
+      "Make this the one Bot that never recycles automatically.": "이 Bot을 자동 휴지통 이동 대상에서 제외되는 유일한 Bot으로 지정합니다.",
+      "Persistent Bots never recycle.": "영구 Bot은 휴지통으로 이동하지 않습니다.",
+      "Private Bots are excluded from recycling.": "비공개 Bot은 휴지통 이동 대상에서 제외됩니다.",
+      "After {days} days without any chat, move this Bot to the Recycle Bin.": "{days}일 동안 대화가 없으면 이 Bot이 휴지통으로 이동합니다.",
+      "Automatic recycling": "자동 휴지통 이동",
+      "Recycle {name}?": "{name}을(를) 휴지통으로 이동할까요?",
+      "Recycle Bot": "Bot 휴지통 이동",
+      "Click again to recycle. You can restore it for {days} days.": "다시 클릭하면 휴지통으로 이동합니다. {days}일 안에 복원할 수 있습니다.",
+      "Archive its sessions and keep them restorable for {days} days.": "세션을 보관하고 {days}일 동안 복원할 수 있게 합니다."
     };
     HOST_ERRORS_KO = [
       [/^These appearance fields can only be changed on this computer: (.+)$/, "이러한 모양 설정은 이 컴퓨터에서만 변경할 수 있습니다: $1"],
@@ -17598,7 +17655,26 @@ var init_es = __esm({
       "Title": "Título",
       "Owner": "Responsable",
       "Plugin": "Plugin",
-      "Reading session history timed out. Try again.": "Se agotó el tiempo al leer el historial de la sesión. Inténtalo de nuevo."
+      "Reading session history timed out. Try again.": "Se agotó el tiempo al leer el historial de la sesión. Inténtalo de nuevo.",
+      "Retention": "Política de conservación",
+      "Persistent Bot": "Bot persistente",
+      "The only Bot that never moves to the Recycle Bin automatically.": "El único Bot que nunca se mueve automáticamente a la papelera.",
+      "Recycle Bin · {count}": "Papelera · {count}",
+      "Click again to delete permanently. This cannot be undone.": "Haz clic otra vez para eliminarlo permanentemente. No se puede deshacer.",
+      "Restore by {date}. Chats, memory and group memberships are kept.": "Restáuralo antes de {date}. Se conservan los chats, la memoria y las membresías de grupo.",
+      "Delete forever?": "¿Eliminar para siempre?",
+      "Delete forever": "Eliminar para siempre",
+      "After {days} days, recycled Bots are deleted permanently.": "Los Bots de la papelera se eliminan permanentemente después de {days} días.",
+      "This Bot stays active and is never recycled automatically.": "Este Bot permanece activo y nunca se recicla automáticamente.",
+      "Make this the one Bot that never recycles automatically.": "Convierte este Bot en el único que nunca se recicla automáticamente.",
+      "Persistent Bots never recycle.": "Los Bots persistentes nunca se reciclan.",
+      "Private Bots are excluded from recycling.": "Los Bots privados no se reciclan.",
+      "After {days} days without any chat, move this Bot to the Recycle Bin.": "Tras {days} días sin conversaciones, este Bot se mueve a la papelera.",
+      "Automatic recycling": "Reciclaje automático",
+      "Recycle {name}?": "¿Mover {name} a la papelera?",
+      "Recycle Bot": "Mover Bot a la papelera",
+      "Click again to recycle. You can restore it for {days} days.": "Haz clic otra vez para moverlo a la papelera. Puedes restaurarlo durante {days} días.",
+      "Archive its sessions and keep them restorable for {days} days.": "Archiva sus sesiones y permite restaurarlas durante {days} días."
     };
     HOST_ERRORS_ES = [
       [/^These appearance fields can only be changed on this computer: (.+)$/, "Estos ajustes de apariencia solo se pueden cambiar en este ordenador: $1"],
@@ -22253,7 +22329,26 @@ var init_fr = __esm({
       "Title": "Titre",
       "Owner": "Responsable",
       "Plugin": "Plugin",
-      "Reading session history timed out. Try again.": "Délai dépassé lors de la lecture de l’historique de session. Réessayez."
+      "Reading session history timed out. Try again.": "Délai dépassé lors de la lecture de l’historique de session. Réessayez.",
+      "Retention": "Politique de conservation",
+      "Persistent Bot": "Bot persistant",
+      "The only Bot that never moves to the Recycle Bin automatically.": "Le seul Bot qui n’est jamais déplacé automatiquement vers la corbeille.",
+      "Recycle Bin · {count}": "Corbeille · {count}",
+      "Click again to delete permanently. This cannot be undone.": "Cliquez à nouveau pour supprimer définitivement. Action irréversible.",
+      "Restore by {date}. Chats, memory and group memberships are kept.": "Restaurez-le avant le {date}. Les conversations, la mémoire et les appartenances aux groupes sont conservées.",
+      "Delete forever?": "Supprimer définitivement ?",
+      "Delete forever": "Supprimer définitivement",
+      "After {days} days, recycled Bots are deleted permanently.": "Les Bots de la corbeille sont supprimés définitivement après {days} jours.",
+      "This Bot stays active and is never recycled automatically.": "Ce Bot reste actif et n’est jamais recyclé automatiquement.",
+      "Make this the one Bot that never recycles automatically.": "Faire de ce Bot le seul qui n’est jamais recyclé automatiquement.",
+      "Persistent Bots never recycle.": "Les Bots persistants ne sont jamais recyclés.",
+      "Private Bots are excluded from recycling.": "Les Bots privés sont exclus du recyclage.",
+      "After {days} days without any chat, move this Bot to the Recycle Bin.": "Après {days} jours sans conversation, ce Bot est déplacé vers la corbeille.",
+      "Automatic recycling": "Recyclage automatique",
+      "Recycle {name}?": "Déplacer {name} vers la corbeille ?",
+      "Recycle Bot": "Déplacer le Bot vers la corbeille",
+      "Click again to recycle. You can restore it for {days} days.": "Cliquez à nouveau pour le déplacer vers la corbeille. Vous pouvez le restaurer pendant {days} jours.",
+      "Archive its sessions and keep them restorable for {days} days.": "Archive ses sessions et permet de les restaurer pendant {days} jours."
     };
     HOST_ERRORS_FR = [
       [/^These appearance fields can only be changed on this computer: (.+)$/, "Ces réglages d’apparence ne peuvent être modifiés que sur cet ordinateur : $1"],
@@ -26951,7 +27046,26 @@ var init_de = __esm({
       "Title": "Titel",
       "Owner": "Zuständig",
       "Plugin": "Plugin",
-      "Reading session history timed out. Try again.": "Zeitüberschreitung beim Lesen des Sitzungsverlaufs. Bitte erneut versuchen."
+      "Reading session history timed out. Try again.": "Zeitüberschreitung beim Lesen des Sitzungsverlaufs. Bitte erneut versuchen.",
+      "Retention": "Aufbewahrungsrichtlinie",
+      "Persistent Bot": "Persistenter Bot",
+      "The only Bot that never moves to the Recycle Bin automatically.": "Der einzige Bot, der nie automatisch in den Papierkorb verschoben wird.",
+      "Recycle Bin · {count}": "Papierkorb · {count}",
+      "Click again to delete permanently. This cannot be undone.": "Klicke erneut, um ihn endgültig zu löschen. Das kann nicht rückgängig gemacht werden.",
+      "Restore by {date}. Chats, memory and group memberships are kept.": "Stelle ihn bis {date} wieder her. Chats, Speicher und Gruppenmitgliedschaften bleiben erhalten.",
+      "Delete forever?": "Endgültig löschen?",
+      "Delete forever": "Endgültig löschen",
+      "After {days} days, recycled Bots are deleted permanently.": "Bots im Papierkorb werden nach {days} Tagen endgültig gelöscht.",
+      "This Bot stays active and is never recycled automatically.": "Dieser Bot bleibt aktiv und wird nie automatisch in den Papierkorb verschoben.",
+      "Make this the one Bot that never recycles automatically.": "Lege diesen Bot als einzigen Bot fest, der nie automatisch in den Papierkorb verschoben wird.",
+      "Persistent Bots never recycle.": "Persistente Bots werden nie in den Papierkorb verschoben.",
+      "Private Bots are excluded from recycling.": "Private Bots sind vom Papierkorb ausgenommen.",
+      "After {days} days without any chat, move this Bot to the Recycle Bin.": "Nach {days} Tagen ohne Unterhaltung wird dieser Bot in den Papierkorb verschoben.",
+      "Automatic recycling": "Automatischer Papierkorb",
+      "Recycle {name}?": "{name} in den Papierkorb verschieben?",
+      "Recycle Bot": "Bot in den Papierkorb verschieben",
+      "Click again to recycle. You can restore it for {days} days.": "Klicke erneut, um ihn in den Papierkorb zu verschieben. Du kannst ihn {days} Tage lang wiederherstellen.",
+      "Archive its sessions and keep them restorable for {days} days.": "Archiviert seine Sitzungen und ermöglicht die Wiederherstellung für {days} Tage."
     };
     HOST_ERRORS_DE = [
       [/^These appearance fields can only be changed on this computer: (.+)$/, "Diese Darstellungseinstellungen können nur auf diesem Computer geändert werden: $1"],
@@ -30547,7 +30661,11 @@ var SHARED_ROSTER_FIELDS = [
   "releaseNotes",
   "closedCards",
   "resolvedViews",
-  "imageLimits"
+  "imageLimits",
+  "persistentBotId",
+  "idleDays",
+  "purgeDays",
+  "recycleBin"
 ];
 function indexRoster(value, prev = null) {
   const bots = shareByIdList(value.bots ?? [], prev?.bots, prev?.byId);
@@ -40777,6 +40895,9 @@ function teamActions({ call: call2, after, partFor, roster, ui, live: live2, car
     },
     setTeamWorkspace: (path2) => after(call2("team-workspace", { path: path2 })),
     deleteBot: (id) => after(call2("delete-bot", { id })),
+    recycleBot: (id) => after(call2("recycle-bot", { id })),
+    restoreRecycledBot: (id) => after(call2("restore-recycled-bot", { id })),
+    purgeRecycledBot: (id) => after(call2("purge-recycled-bot", { id, confirm: true })),
     releasePrivate: (id) => after(call2("private-release", { id })),
     duplicateBot: (id) => after(call2("duplicate-bot", { id })),
     setPrefs: (prefs) => after(call2("set-prefs", prefs)),
@@ -46507,6 +46628,21 @@ body[data-bt-effects=off] :is(.bt-typing-bg,.bt-typing-bg-ico,.bt-typing-bg:hove
 body[data-bt-effects=off] .bt-typing-bg:active:not(:disabled){scale:none!important}
 body[data-bt-effects=off] .bt-typing-task:active:not(:disabled){scale:none!important}
 body[data-bt-effects=off] :is([data-bt-enter="new"],[data-bt-enter="after-collapse"],.bt-to-bottom,.bt-news,.bt-typing,.bt-typing-text,.bt-typing-label){animation:none!important}
+.bt-set-bot-flags{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;flex-wrap:wrap}
+@container (max-width:440px){
+  button.bt-set-row.bt-set-team-bot-row{flex-wrap:wrap}
+  button.bt-set-row.bt-set-team-bot-row>.bt-set-bot{flex:1 1 100%;flex-wrap:wrap}
+  button.bt-set-row.bt-set-team-bot-row .bt-set-bot-flags{flex:1 1 160px}
+  button.bt-set-row.bt-set-team-bot-row>.bt-set-bot-model{flex:1 1 100%;max-width:100%;white-space:normal}
+  button.bt-set-row.bt-set-team-bot-row>.bt-chevron{display:none}
+}
+@media (max-width:768px){
+  button.bt-set-row.bt-set-team-bot-row{flex-wrap:wrap}
+  button.bt-set-row.bt-set-team-bot-row>.bt-set-bot{flex:1 1 100%;flex-wrap:wrap}
+  button.bt-set-row.bt-set-team-bot-row .bt-set-bot-flags{flex:1 1 160px}
+  button.bt-set-row.bt-set-team-bot-row>.bt-set-bot-model{flex:1 1 100%;max-width:100%;white-space:normal}
+  button.bt-set-row.bt-set-team-bot-row>.bt-chevron{display:none}
+}
 `;
 var ROOT_SELECTOR = /^(?:html\s+)?(?:body|:root)(?:\[[^\]]*\])*$/;
 var ownSelector = (selector) => selector.includes(".bt-") && !/\[class[*^$]?=/.test(selector);
@@ -48540,7 +48676,7 @@ function useStableBusyWidth(busy) {
       const w = readWidth();
       if (w > 0) measured.current = w;
     }
-  }, [busy]);
+  });
   const capture = () => {
     const w = readWidth();
     if (w > 0) measured.current = w;
@@ -75837,11 +75973,14 @@ function deleteConsequences(bot, roster) {
   if (orphaned.length === 0) return [];
   return [t("{names} will have no admin.", { names: orphaned.map((room2) => room2.name).join(", ") })];
 }
-function BotSettingsForm({ bot, roster, actions, run: run2, drawer = false }) {
+function BotSettingsForm({ bot, roster, actions, run: run2, drawer = false, onRecycled }) {
   const readOnly = Boolean(roster?.readOnly);
   const [editing, setEditing] = (0, import_react55.useState)(false);
   const [editorShown, editorLeaving] = useLinger(editing && !readOnly, 120);
   const [confirming, setConfirming] = (0, import_react55.useState)(false);
+  const [recycleConfirming, setRecycleConfirming] = (0, import_react55.useState)(false);
+  const [recycling, setRecycling] = (0, import_react55.useState)(false);
+  const recyclingPending = (0, import_react55.useRef)(false);
   const { presets, dsBotDefault, error: presetError, refresh: refreshPresets } = useAgentPresets(actions);
   const [savingPreset, setSavingPreset] = (0, import_react55.useState)(false);
   const [savingCodeMode, setSavingCodeMode] = (0, import_react55.useState)(false);
@@ -75851,7 +75990,13 @@ function BotSettingsForm({ bot, roster, actions, run: run2, drawer = false }) {
     const timer3 = setTimeout(() => setConfirming(false), 4e3);
     return () => clearTimeout(timer3);
   }, [confirming]);
+  (0, import_react55.useEffect)(() => {
+    if (!recycleConfirming) return void 0;
+    const timer3 = setTimeout(() => setRecycleConfirming(false), 4e3);
+    return () => clearTimeout(timer3);
+  }, [recycleConfirming]);
   const isMainBot2 = isMainOf(roster, bot.id);
+  const isPersistent = roster.persistentBotId === bot.id;
   const onlyMain = isMainBot2 && (roster.mainBotIds ?? []).length === 1;
   const isTile = roster.mainBotId === bot.id;
   const inGroup = (roster.rooms ?? []).some((room2) => room2.members?.includes(bot.id));
@@ -75875,6 +76020,24 @@ function BotSettingsForm({ bot, roster, actions, run: run2, drawer = false }) {
     if (readOnly) return;
     if (confirming) void run2(actions.deleteBot(bot.id));
     else setConfirming(true);
+  };
+  const recycle = (event) => {
+    if (readOnly || recyclingPending.current || event?.detail > 1) return;
+    if (!recycleConfirming) {
+      setRecycleConfirming(true);
+      return;
+    }
+    setRecycleConfirming(false);
+    recyclingPending.current = true;
+    setRecycling(true);
+    void Promise.resolve().then(() => run2(actions.recycleBot(bot.id))).catch(() => false).then((ok) => {
+      if (ok === false) return;
+      if (drawer) onRecycled?.();
+      else actions.openSettings("bots");
+    }).finally(() => {
+      recyclingPending.current = false;
+      setRecycling(false);
+    });
   };
   const modelNote = modelHint(bot, roster);
   (0, import_react55.useEffect)(() => {
@@ -75903,7 +76066,7 @@ function BotSettingsForm({ bot, roster, actions, run: run2, drawer = false }) {
         "div",
         { className: "bt-bs-who" },
         (0, import_react55.createElement)("span", { className: "bt-bs-name" }, bot.name),
-        (0, import_react55.createElement)("span", { className: "bt-bs-sub" }, [bot.role, isMainBot2 ? t("Main Bot") : ""].filter(Boolean).join(" · ") || t("Bot"))
+        (0, import_react55.createElement)("span", { className: "bt-bs-sub" }, [bot.role, isMainBot2 ? t("Main Bot") : "", isPersistent ? t("Persistent Bot") : ""].filter(Boolean).join(" · ") || t("Bot"))
       )
     ),
     (0, import_react55.createElement)(
@@ -75987,6 +76150,44 @@ function BotSettingsForm({ bot, roster, actions, run: run2, drawer = false }) {
     ),
     (0, import_react55.createElement)(
       SettingCard,
+      { title: t("Retention") },
+      (0, import_react55.createElement)(SwitchRow, {
+        label: t("Persistent Bot"),
+        hint: isPersistent ? t("This Bot stays active and is never recycled automatically.") : t("Make this the one Bot that never recycles automatically."),
+        on: isPersistent,
+        disabled: readOnly || isPersistent,
+        onChange: (on2) => {
+          if (on2) save({ persistent: true });
+        }
+      }),
+      (0, import_react55.createElement)(SwitchRow, {
+        label: t("Automatic recycling"),
+        hint: isPersistent ? t("Persistent Bots never recycle.") : bot.private === true ? t("Private Bots are excluded from recycling.") : t("After {days} days without any chat, move this Bot to the Recycle Bin.", { days: roster.idleDays ?? 3 }),
+        on: !isPersistent && bot.private !== true && bot.autoRecycle !== false,
+        disabled: readOnly || isPersistent || bot.private === true,
+        onChange: (value) => save({ autoRecycle: value })
+      }),
+      isPersistent || bot.private === true ? null : (0, import_react55.createElement)(
+        "button",
+        {
+          type: "button",
+          className: "bt-set-row bt-bs-row bt-bs-danger",
+          disabled: readOnly || recycling,
+          "aria-busy": recycling || void 0,
+          "data-confirm": recycleConfirming && !recycling || void 0,
+          onClick: recycle
+        },
+        (0, import_react55.createElement)(
+          "span",
+          { className: "bt-set-copy" },
+          (0, import_react55.createElement)("span", { className: "bt-bs-label" }, recycling ? t("Working…") : recycleConfirming ? t("Recycle {name}?", { name: bot.name }) : t("Recycle Bot")),
+          (0, import_react55.createElement)("span", { className: "bt-set-hint" }, recycleConfirming ? t("Click again to recycle. You can restore it for {days} days.", { days: roster.purgeDays ?? 30 }) : t("Archive its sessions and keep them restorable for {days} days.", { days: roster.purgeDays ?? 30 }))
+        ),
+        (0, import_react55.createElement)("span", { className: "bt-chevron" }, (0, import_react55.createElement)(ChevronRightIcon))
+      )
+    ),
+    (0, import_react55.createElement)(
+      SettingCard,
       { title: t("Instructions") },
       (0, import_react55.createElement)(
         Row,
@@ -76036,7 +76237,7 @@ function BotSettingsForm({ bot, roster, actions, run: run2, drawer = false }) {
         (0, import_react55.createElement)("span", { className: "bt-set-copy" }, (0, import_react55.createElement)("span", { className: "bt-bs-label" }, t("Duplicate")), (0, import_react55.createElement)("span", { className: "bt-set-hint" }, t("A copy with the same job and model, and fresh memory."))),
         (0, import_react55.createElement)("span", { className: "bt-chevron" }, (0, import_react55.createElement)(ChevronRightIcon))
       ),
-      isMainBot2 ? null : (0, import_react55.createElement)(
+      isMainBot2 || isPersistent ? null : (0, import_react55.createElement)(
         "button",
         { type: "button", className: "bt-set-row bt-bs-row bt-bs-danger", disabled: readOnly, "data-confirm": confirming || void 0, onClick: remove },
         (0, import_react55.createElement)(
@@ -94949,6 +95150,94 @@ function KeptPrivateSection({ roster, actions, run: run2, Section: Section2, Row
     }, (0, import_react87.createElement)("button", { type: "button", className: `bt-soft bt-soft-sm${confirming === entry.id ? " bt-danger" : ""}`, disabled: readOnly, onClick: () => release2(entry) }, t("Remove protection"))))
   );
 }
+function ActionButton2({ active, busyLabel, children, className = "", ...props }) {
+  const width = useStableBusyWidth(active);
+  return (0, import_react87.createElement)("button", {
+    ...props,
+    ref: width.ref,
+    style: width.style,
+    className,
+    "aria-busy": active || void 0,
+    onPointerEnter: width.capture,
+    onFocus: width.capture
+  }, active ? busyLabel : children);
+}
+function RecycleBinSection({ roster, actions, run: run2, Section: Section2, Row: Row4 }) {
+  const readOnly = Boolean(roster?.readOnly);
+  const entries3 = roster?.recycleBin ?? [];
+  const [confirming, setConfirming] = (0, import_react87.useState)(null);
+  const [busy, setBusy] = (0, import_react87.useState)(null);
+  const pending = (0, import_react87.useRef)(null);
+  (0, import_react87.useEffect)(() => {
+    if (confirming === null) return void 0;
+    const timer3 = setTimeout(() => setConfirming(null), 4e3);
+    return () => clearTimeout(timer3);
+  }, [confirming]);
+  if (entries3.length === 0) return null;
+  const execute = (id, operation, action) => {
+    if (readOnly || pending.current !== null) return;
+    const next = { id, operation };
+    pending.current = next;
+    setBusy(next);
+    void Promise.resolve().then(() => run2(action())).catch(() => false).finally(() => {
+      if (pending.current === next) pending.current = null;
+      setBusy(null);
+    });
+  };
+  const purge = (entry, event) => {
+    if (readOnly || event?.detail > 1) return;
+    if (confirming !== entry.id) {
+      setConfirming(entry.id);
+      return;
+    }
+    setConfirming(null);
+    execute(entry.id, "purge", () => actions.purgeRecycledBot(entry.id));
+  };
+  return (0, import_react87.createElement)(
+    Section2,
+    { title: t("Recycle Bin · {count}", { count: entries3.length }) },
+    entries3.map((entry) => {
+      const restoring = busy?.id === entry.id && busy.operation === "restore";
+      const purging = busy?.id === entry.id && busy.operation === "purge";
+      const warning = t("Click again to delete permanently. This cannot be undone.");
+      return (0, import_react87.createElement)(Row4, {
+        key: entry.id,
+        label: entry.name,
+        hint: (0, import_react87.createElement)("span", { role: "status" }, confirming === entry.id ? warning : t("Restore by {date}. Chats, memory and group memberships are kept.", {
+          date: new Date(entry.purgeAt).toLocaleDateString()
+        }))
+      }, (0, import_react87.createElement)(
+        "div",
+        { className: "bt-set-actions" },
+        (0, import_react87.createElement)(ActionButton2, {
+          type: "button",
+          className: "bt-soft bt-soft-sm",
+          active: restoring,
+          busyLabel: t("Working…"),
+          disabled: readOnly || busy !== null,
+          onClick: (event) => {
+            if (event?.detail > 1) return;
+            execute(entry.id, "restore", () => actions.restoreRecycledBot(entry.id));
+          }
+        }, t("Restore")),
+        (0, import_react87.createElement)(ActionButton2, {
+          type: "button",
+          className: `bt-soft bt-soft-sm${confirming === entry.id || purging ? " bt-danger" : ""}`,
+          active: purging,
+          busyLabel: t("Working…"),
+          disabled: readOnly || busy !== null,
+          "aria-description": confirming === entry.id ? warning : void 0,
+          onClick: (event) => purge(entry, event)
+        }, confirming === entry.id ? t("Delete forever?") : t("Delete forever"))
+      ));
+    }),
+    (0, import_react87.createElement)(
+      "div",
+      { className: "bt-set-row" },
+      (0, import_react87.createElement)("span", { className: "bt-set-hint" }, t("After {days} days, recycled Bots are deleted permanently.", { days: roster?.purgeDays ?? 30 }))
+    )
+  );
+}
 
 // src/client/local-agent-accounts.js
 var import_react88 = require("react");
@@ -106916,27 +107205,49 @@ function BotsPage({ roster, actions, run: run2 }) {
     (0, import_react106.createElement)(MainBotsSection, { key: "main", roster, actions, run: run2 }),
     (0, import_react106.createElement)(
       SettingSection,
+      { key: "retention", title: t("Retention") },
+      (0, import_react106.createElement)(SettingRow, {
+        label: t("Persistent Bot"),
+        hint: t("The only Bot that never moves to the Recycle Bin automatically.")
+      }, (0, import_react106.createElement)(SelectMenu, {
+        "aria-label": t("Persistent Bot"),
+        value: roster.persistentBotId ?? "",
+        disabled: readOnly || roster.bots.length === 0,
+        options: roster.bots.map((bot) => ({ value: bot.id, label: bot.name })),
+        onChange: (id) => {
+          if (!readOnly && id) void run2(actions.updateBot(id, { persistent: true }));
+        }
+      }))
+    ),
+    (0, import_react106.createElement)(
+      SettingSection,
       { key: "bots", title: t("All Bots · {count}", { count: roster.bots.length }), action: newBotBtn, tour: "bot-list" },
       roster.bots.map((bot) => (0, import_react106.createElement)(
         "button",
-        { key: bot.id, type: "button", className: "bt-set-row", onClick: () => actions.openSettings("bots", bot.id) },
+        { key: bot.id, type: "button", className: "bt-set-row bt-set-team-bot-row", onClick: () => actions.openSettings("bots", bot.id) },
         (0, import_react106.createElement)(
           "span",
           { className: "bt-set-bot" },
           (0, import_react106.createElement)(BotAvatar, { bot, size: 28, badge: false, live: false }),
           (0, import_react106.createElement)("span", { className: "bt-row-title" }, bot.name),
-          bot.engine ? (0, import_react106.createElement)(AgentBadge, { engine: bot.engine }) : null,
-          bot.role ? (0, import_react106.createElement)("span", { className: "bt-tag" }, bot.role) : null,
-          isMainOf(roster, bot.id) ? (0, import_react106.createElement)("span", { className: "bt-tag" }, t("Main Bot")) : null,
-          bot.hidden && !isMainOf(roster, bot.id) ? (0, import_react106.createElement)("span", { className: "bt-tag" }, t("Hidden")) : null,
-          bot.private === true ? (0, import_react106.createElement)("span", { className: "bt-tag" }, t("Private")) : null,
-          bot.blocked !== void 0 ? (0, import_react106.createElement)("span", { className: "bt-tag", "data-tone": "warn" }, t("Needs fix")) : null
+          (0, import_react106.createElement)(
+            "span",
+            { className: "bt-set-bot-flags" },
+            bot.engine ? (0, import_react106.createElement)(AgentBadge, { engine: bot.engine }) : null,
+            bot.role ? (0, import_react106.createElement)("span", { className: "bt-tag" }, bot.role) : null,
+            isMainOf(roster, bot.id) ? (0, import_react106.createElement)("span", { className: "bt-tag" }, t("Main Bot")) : null,
+            roster.persistentBotId === bot.id ? (0, import_react106.createElement)("span", { className: "bt-tag" }, t("Persistent Bot")) : null,
+            bot.hidden && !isMainOf(roster, bot.id) ? (0, import_react106.createElement)("span", { className: "bt-tag" }, t("Hidden")) : null,
+            bot.private === true ? (0, import_react106.createElement)("span", { className: "bt-tag" }, t("Private")) : null,
+            bot.blocked !== void 0 ? (0, import_react106.createElement)("span", { className: "bt-tag", "data-tone": "warn" }, t("Needs fix")) : null
+          )
         ),
         (0, import_react106.createElement)("span", { className: "bt-set-hint bt-set-bot-model" }, modelLine(bot, roster)),
         (0, import_react106.createElement)("span", { className: "bt-chevron" }, (0, import_react106.createElement)(ChevronRightIcon))
       ))
     ),
-    (0, import_react106.createElement)(KeptPrivateSection, { key: "kept", roster, actions, run: run2, Section: SettingSection, Row: SettingRow })
+    (0, import_react106.createElement)(KeptPrivateSection, { key: "kept", roster, actions, run: run2, Section: SettingSection, Row: SettingRow }),
+    (0, import_react106.createElement)(RecycleBinSection, { key: "recycle", roster, actions, run: run2, Section: SettingSection, Row: SettingRow })
   ];
 }
 function GroupsPage({ roster, actions, run: run2 }) {
@@ -119032,6 +119343,7 @@ function ContextMenu({ menu, roster, actions, useWork, useSessions, leaving = fa
   const isTile = roster.mainBotId === menu.id;
   const mainCount = (roster.mainBotIds ?? []).length;
   const isPrivate = bot?.private === true;
+  const isPersistent = bot !== void 0 && roster.persistentBotId === bot.id;
   const deleteLabel = armedDelete ? t("Click again to delete") : room2 ? t("Delete group") : t("Delete");
   const moveEntry = isTile ? null : sectionMoveEntry(entry, roster, actions);
   const hasSectionSubmenu = Boolean(moveEntry && !Array.isArray(moveEntry));
@@ -119065,7 +119377,7 @@ function ContextMenu({ menu, roster, actions, useWork, useSessions, leaving = fa
     bot ? (waits?.waits ?? []).map((item) => [t("Give up waiting for {name}", { name: item.name ?? t("a Bot") }), SignOutIcon, () => actions.abandonWork(item.id)]) : [],
     [
       isMainBot2 ? null : [t("Hide from sidebar"), HideIcon, () => actions.setFlags(menu.id, { hidden: true })],
-      isMainBot2 ? null : [deleteLabel, TrashIcon, () => bot ? actions.deleteBot(bot.id) : actions.deleteRoom(menu.id), true, false, true]
+      isMainBot2 || isPersistent ? null : [deleteLabel, TrashIcon, () => bot ? actions.deleteBot(bot.id) : actions.deleteRoom(menu.id), true, false, true]
     ]
   ].map((group) => group.filter(Boolean)).filter((group) => group.length > 0);
   const mainMenu = (0, import_react133.createElement)(
@@ -120088,7 +120400,7 @@ function DetailsDrawer({ sessionId, startRenaming, startTab, hasStrip, extraMenu
         "div",
         { key: "set-body", className: "bt-drawer-body bt-set-body", "data-move": move },
         errorLine,
-        bot ? (0, import_react136.createElement)(BotSettingsForm, { key: bot.id, bot, roster, actions, run: run2, drawer: true }) : (0, import_react136.createElement)(GroupSettingsForm, { room: room2, roster, actions, run: run2, onDeleted: close })
+        bot ? (0, import_react136.createElement)(BotSettingsForm, { key: bot.id, bot, roster, actions, run: run2, drawer: true, onRecycled: close }) : (0, import_react136.createElement)(GroupSettingsForm, { room: room2, roster, actions, run: run2, onDeleted: close })
       )
     ];
   }

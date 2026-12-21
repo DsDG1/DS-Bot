@@ -205,7 +205,7 @@ test('a saved card rides the current part\'s view, whole and read-only', async (
   // Read-only: no model call, no Session write, no state revision.
   assert.equal(env.requests.length, 0)
   assert.equal(env.session.writes, 0)
-  assert.equal(saved.revision, 3)
+  assert.equal(saved.revision, 4)
 })
 
 test('a user deletes saved cards from current and earlier parts', async (t) => {
@@ -293,7 +293,7 @@ test('a restart marks an aside that was still answering as failed', async (t) =>
   assert.equal(file[1].status, 'done')
   const saved = JSON.parse(readFileSync(join(env.home, 'state.json'), 'utf8'))
   assert.equal('btwCards' in saved, false)
-  assert.equal(saved.revision, 3)
+  assert.equal(saved.revision, 4)
 })
 
 test('a second host does not fail an aside the writer is still answering', async (t) => {

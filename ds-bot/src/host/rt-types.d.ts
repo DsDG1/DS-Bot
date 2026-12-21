@@ -552,6 +552,8 @@ export interface HostRuntime {
   ensureGroupMemberSession: any
   /** @owner src/host/local-agents/index.js */
   ensureLocalAgentForkCapability: any
+  /** @owner src/host/roster.js */
+  ensurePersistentBot: any
   /** @owner src/host/groups.js */
   ensureRoomLog: any
   /** @owner src/host/roster.js */
@@ -596,6 +598,8 @@ export interface HostRuntime {
   findRooms: any
   /** @owner src/host/groups.js */
   finishLateRoomExchange: any
+  /** @owner src/host/roster.js */
+  flushBotActivitySave: any
   /** @owner src/host/tools.js */
   flushPendingToolMasks: any
   /** @owner src/host/folders.js */
@@ -1092,6 +1096,8 @@ export interface HostRuntime {
   needInputWorksFor: any
   /** @owner src/host/bot-tasks.js */
   noteAdmittedRpc: any
+  /** @owner src/host/roster.js */
+  noteBotActivity: any
   /** @owner src/host/session-recovery.js */
   noteCorruptSession: any
   /** @owner src/host/parts.js */
@@ -1112,12 +1118,16 @@ export interface HostRuntime {
   noteProviderStreamDispatch: any
   /** @owner src/host/bot-tasks.js */
   noteReissuedPrompt: any
+  /** @owner src/host/roster.js */
+  noteRoomActivity: any
   /** @owner src/host/bot-tasks.js */
   noteRoomLedgerRpcDurable: any
   /** @owner src/host/room-reports.js */
   noteRoomRelayQueued: any
   /** @owner src/host/bot-tasks.js */
   noteSendPrompted: any
+  /** @owner src/host/roster.js */
+  noteSessionActivity: any
   /** @owner src/host/parts.js */
   noteText: any
   /** @owner src/host/models.js */
@@ -1316,6 +1326,8 @@ export interface HostRuntime {
   publishLocalFeed: any
   /** @owner src/host/secrets.js */
   purgeGroupTombstones: any
+  /** @owner src/host/roster.js */
+  purgeRecycledBot: any
   /** @owner src/host/secrets.js */
   purgeRemovedRoomTombstones: any
   /** @owner src/host/dsh-adapter.js */
@@ -1392,6 +1404,10 @@ export interface HostRuntime {
   recoverStrandedRunningWork: any
   /** @owner src/host/dsh-adapter.js */
   recoverStrandedRunningWorkAsync: any
+  /** @owner src/host/roster.js */
+  recycleBinView: any
+  /** @owner src/host/roster.js */
+  recycleBot: any
   /** @owner src/host/secrets.js */
   redactGroupVault: any
   /** @owner src/host/secrets.js */
@@ -1488,6 +1504,8 @@ export interface HostRuntime {
   resolveWorkspaceRoots: any
   /** @owner src/host/workspace-panel.js */
   resolveWorkspaceTarget: any
+  /** @owner src/host/roster.js */
+  restoreBot: any
   /** @owner src/host/parts.js */
   restoreStepInput: any
   /** @owner src/host/turns.js */
@@ -1500,6 +1518,8 @@ export interface HostRuntime {
   resumeWork: any
   /** @owner src/host/local-agents/index.js */
   retainLocalAgentSession: any
+  /** @owner src/host/roster.js */
+  retentionView: any
   /** @owner src/host/dsh-adapter.js */
   retireForegroundNotes: any
   /** @owner src/host/store.js */
@@ -1796,6 +1816,8 @@ export interface HostRuntime {
   subWorkRun: any
   /** @owner src/host/turns.js */
   suppressToolJobs: any
+  /** @owner src/host/roster.js */
+  sweepRecycleBin: any
   /** @owner src/host/parts.js */
   switchJobs: any
   /** @owner src/host/deepseek-services.js */

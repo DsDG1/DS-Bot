@@ -65,6 +65,18 @@ test('lazy Settings page wrappers install all cross-page CSS dependencies and av
   assert.doesNotMatch(shortcutsCss, /\.bt-kbd\{|\.bt-kbd-group\{|\.bt-palette-kbd\{/, 'SHORTCUTS_PAGE_CSS must not duplicate .bt-kbd* rules from SHELL_CSS')
 })
 
+test('static and desktop lazy Settings page exports stay aligned', () => {
+  const staticSrc = readFileSync(new URL('../../ds-bot/src/client/settings-pages.js', import.meta.url), 'utf8')
+  const lazySrc = readFileSync(new URL('../ui/src/settings-pages-lazy.js', import.meta.url), 'utf8')
+  const staticNames = [...staticSrc.matchAll(/export\s*\{([^}]+)\}\s*from/g)]
+    .flatMap(match => match[1].split(','))
+    .map(name => name.trim().split(/\s+as\s+/).at(-1))
+    .filter(Boolean)
+  const lazyNames = [...lazySrc.matchAll(/export const ([A-Za-z0-9_]+)\s*=/g)].map(match => match[1])
+  assert.ok(staticNames.includes('RecycleBinSection'))
+  assert.deepEqual(lazyNames.sort(), staticNames.sort())
+})
+
 test('createChunkLoader passes bustedUrl to parameterized custom loaders instead of bypassing them (B1)', async () => {
   const { createChunkLoader } = await import('../ui/src/retryable-lazy.js')
   const calls = []
@@ -693,6 +705,7 @@ test('SettingsPalette failure in SettingsDialog is caught locally without unmoun
               export const PrivacyPage = ok('privacy')
               export const ProviderPage = ok('provider')
               export const ProvidersPage = ok('providers')
+              export const RecycleBinSection = ok('recycle-bin')
               export const SchedulesPage = ok('schedules')
               export const SecretsPage = ok('secrets')
               export const ShortcutsPage = ok('shortcuts')

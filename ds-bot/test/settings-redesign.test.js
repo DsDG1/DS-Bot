@@ -1461,6 +1461,7 @@ test('Overview lists a Bot the model stopped once, and the Bots list shows engin
       ...baseRoster,
       bots,
       byId: Object.fromEntries(bots.map(bot => [bot.id, bot])),
+      persistentBotId: 'chief',
       models: [
         { ref: 'deepseek/deepseek-chat', name: 'DeepSeek Chat', provider: 'deepseek', providerName: 'DeepSeek', served: true },
         { ref: 'anthropic/claude-sonnet', name: 'Claude Sonnet', provider: 'anthropic', providerName: 'Anthropic', needsKey: true },
@@ -1527,7 +1528,7 @@ test('Overview lists a Bot the model stopped once, and the Bots list shows engin
 
     harness.unmount()
     const list = draw('bots')
-    const rows = findAll(list, n => n.type === 'button' && n.props?.className === 'bt-set-row')
+    const rows = findAll(list, n => n.type === 'button' && n.props?.className === 'bt-set-row bt-set-team-bot-row')
     const rowOf = name => rows.find(row => textOf(findAll(row, n => n.props?.className === 'bt-row-title')[0]) === name)
     const tagsOf = row => findAll(row, n => n.props?.className === 'bt-tag').map(textOf)
     const coder = rowOf('Coder')
@@ -1537,7 +1538,7 @@ test('Overview lists a Bot the model stopped once, and the Bots list shows engin
     assert.equal(textOf(findAll(coder, n => n.props?.className === 'bt-set-hint bt-set-bot-model')[0]), 'DeepSeek Chat')
     const chief = rowOf('Chief')
     assert.equal(findAll(chief, n => n.props?.className === 'bt-agent-badge').length, 0)
-    assert.deepEqual(tagsOf(chief), ['Main Bot'])
+    assert.deepEqual(tagsOf(chief), ['Main Bot', 'Persistent Bot'])
     assert.deepEqual(tagsOf(rowOf('Writer')), ['Needs fix'])
     const stylesSrc = readFileSync(join(repoRoot, 'ds-bot/src/client/styles.js'), 'utf8')
     assert.ok(!/^[.]bt-set-model[{]/m.test(stylesSrc), 'General page model rows share .bt-set-model and must not get the Bots-list width cap')

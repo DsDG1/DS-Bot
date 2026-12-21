@@ -773,6 +773,10 @@ export function install(rt) {
     if (enqueued && ledgerMeta !== undefined) {
       await markLedgerDelivered(ledgerMeta, targetSessionId)
     }
+    if (enqueued) {
+      rt.noteBotActivity?.(fromId)
+      rt.noteSessionActivity?.(targetSessionId)
+    }
     return exchangeId
   }
 

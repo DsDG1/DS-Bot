@@ -3071,6 +3071,7 @@ export function install(rt) {
         break
       }
       case 'turn/start': {
+        rt.noteSessionActivity?.(id)
         // A model that could not be applied before is tried again now that a turn has
         // proved its Session can be reached; the first try may have come too early (#1937).
         if (rt.readOnly?.() === undefined) void rt.retryModel?.(rt.selfOf?.(id))

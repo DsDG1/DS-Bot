@@ -504,3 +504,89 @@ test('BotSettingsForm omits redundant default hints on Label, Instructions, Pin,
     assert.equal(hints.includes(removed), false, `should omit redundant hint: ${removed}`)
   }
 })
+
+function nodeText(node) {
+  if (node === null || node === undefined || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(nodeText).join('')
+  return nodeText(node.props?.children)
+}
+
+test('recycle confirmation ignores double clicks, serializes requests, and respects drawer navigation', async () => {
+  const originals = {
+    useState: react.useState, useRef: react.useRef, useEffect: react.useEffect,
+    useLayoutEffect: react.useLayoutEffect, useMemo: react.useMemo, useCallback: react.useCallback,
+  }
+  let slots = []
+  let index = 0
+  react.useState = (initial) => {
+    const at = index++
+    slots[at] ??= { value: typeof initial === 'function' ? initial() : initial }
+    return [slots[at].value, next => { slots[at].value = typeof next === 'function' ? next(slots[at].value) : next }]
+  }
+  react.useRef = (initial) => {
+    const at = index++
+    slots[at] ??= { current: initial }
+    return slots[at]
+  }
+  react.useEffect = () => {}
+  react.useLayoutEffect = () => {}
+  react.useMemo = make => make()
+  react.useCallback = fn => fn
+  try {
+    for (const drawer of [false, true]) {
+      slots = []
+      index = 0
+      const opened = []
+      const closed = []
+      let calls = 0
+      let finish
+      const props = {
+        bot,
+        roster: { mainBotIds: ['m1'], mainBotId: 'm1', persistentBotId: 'm1', rooms: [], models: [], memory: false, idleDays: 3, purgeDays: 30 },
+        actions: {
+          updateBot: () => {},
+          recycleBot: () => { calls += 1; return new Promise(resolve => { finish = resolve }) },
+          openSettings: (...args) => opened.push(args),
+        },
+        run: fn => fn,
+        drawer,
+        onRecycled: () => closed.push(true),
+      }
+      const render = () => {
+        index = 0
+        return walk(BotSettingsForm(props))
+      }
+      const recycleButton = tree => tree.find(node => node.type === 'button'
+        && node.props?.className === 'bt-set-row bt-bs-row bt-bs-danger'
+        && (nodeText(node).includes('Recycle') || node.props['aria-busy'] === true))
+
+      recycleButton(render()).props.onClick({ detail: 1 })
+      assert.equal(calls, 0)
+      recycleButton(render()).props.onClick({ detail: 2 })
+      assert.equal(calls, 0)
+      assert.match(nodeText(recycleButton(render())), /Recycle Writer\?/)
+
+      recycleButton(render()).props.onClick({ detail: 1 })
+      const pending = recycleButton(render())
+      assert.equal(pending.props.disabled, true)
+      assert.equal(pending.props['aria-busy'], true)
+      assert.equal(nodeText(walk(pending).find(node => node.props?.className === 'bt-bs-label')), 'Working…')
+      pending.props.onClick({ detail: 1 })
+      await Promise.resolve()
+      assert.equal(calls, 1)
+
+      finish(true)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      if (drawer) {
+        assert.equal(closed.length, 1)
+        assert.equal(opened.length, 0)
+      } else {
+        assert.equal(closed.length, 0)
+        assert.deepEqual(opened, [['bots']])
+      }
+    }
+  } finally {
+    Object.assign(react, originals)
+  }
+})

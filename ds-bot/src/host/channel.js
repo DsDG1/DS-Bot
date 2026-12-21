@@ -566,6 +566,7 @@ export function install(rt) {
     // `mainBotId` is the first Main Bot, which the sidebar shows as its tile.
     mainBotId: state.mainBotIds[0] ?? null,
     mainBotIds: state.mainBotIds,
+    ...(rt.retentionView?.() ?? { persistentBotId: null, recycleBin: [] }),
     // `sessionId` is the Bot's current own-chat part; `parts` its earlier ones.
     // `waiting`: the Bot holds its greeting until the user picks its model or fixes
     // what failed it. `blocked`: the facts of a failure only the user can fix (turns.js).
@@ -816,6 +817,20 @@ export function install(rt) {
   registerChannelRoutes('script-schedules', scheduleScriptRoutes(rt))
   registerChannelRoutes('inbox', inboxRoutes(rt))
   registerChannelRoutes('session-recovery', sessionRecoveryRoutes(rt))
+  registerChannelRoutes('bot-retention', {
+    'recycle-bot': {
+      handler: async ({ body }) => rt.recycleBot(String(body.id ?? ''), { automatic: false }),
+    },
+    'restore-recycled-bot': {
+      handler: async ({ body }) => rt.restoreBot(String(body.id ?? '')),
+    },
+    'purge-recycled-bot': {
+      handler: async ({ body }) => {
+        if (body.confirm !== true) throw new Error('Confirm permanent deletion of this recycled Bot')
+        return rt.purgeRecycledBot(String(body.id ?? ''))
+      },
+    },
+  })
 
   const modelRequests = { approvalModel: 0, defaultBotModel: 0, memoryReviewModel: 0 }
 
@@ -3220,6 +3235,7 @@ export function install(rt) {
       }
       rt.clearCorruptSession?.(sessionId)
       accepted = true
+      rt.noteSessionActivity?.(sessionId)
       if (promptRequestId !== requestId) rt.noteReissuedPrompt?.(sessionId, requestId, promptRequestId)
       rt.clearLostUserPrompt?.(sessionId, { unlessRpcId: promptRequestId })
       rt.noteSendPrompted?.(sessionId, promptRequestId)

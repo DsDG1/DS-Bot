@@ -114,6 +114,7 @@ const ENDPOINTS = [
 test('api endpoints answer an inherited name like any unknown id and never write through it', async (t) => {
   const { call, state, stop } = start()
   t.after(stop)
+  await rt.load()
   const prototypeNames = Object.getOwnPropertyNames(Object.prototype)
   const before = state()
   for (const [endpoint, payload] of ENDPOINTS) {
@@ -135,6 +136,7 @@ test('api endpoints answer an inherited name like any unknown id and never write
 test('tools answer an inherited Bot name like any unknown name', async (t) => {
   const { tool, state, stop } = start()
   t.after(stop)
+  await rt.load()
   const prototypeNames = Object.getOwnPropertyNames(Object.prototype)
   const before = state()
   for (const id of BAD) {

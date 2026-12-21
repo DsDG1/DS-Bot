@@ -503,6 +503,7 @@ test('a team from before the whale was stored gets it once, on its first Main Bo
 
   // The whale is now an ordinary look: it does not pass on when its Bot is deleted.
   assert.equal((await call('set-main', { id: 'm1', main: false })).ok, true)
+  assert.equal((await call('update-bot', { id: 'w2', persistent: true })).ok, true)
   assert.equal((await call('delete-bot', { id: 'm1' })).ok, true)
   team = await bots()
   assert.equal(team.w2.avatar, undefined)
@@ -520,6 +521,7 @@ test('another Bot takes the Main Bot place in one step', async (t) => {
   // The whale stays with the Bot it was given to.
   assert.deepEqual(team.bots.find(bot => bot.id === chief).avatar, { shape: 'whale' })
   // The old Main Bot can now be deleted, and no new Chief is made in its place.
+  assert.equal((await call('update-bot', { id: writer.id, persistent: true })).ok, true)
   assert.equal((await call('delete-bot', { id: chief })).ok, true)
   const after = (await call('state', {})).value
   assert.deepEqual(after.mainBotIds, [writer.id])
@@ -3030,4 +3032,385 @@ test('a Session whose creation fails mid-way is archived, never orphaned', async
   await assert.rejects(rt.createRoom({ members: [chief, worker.id], createdBy: chief }), /shutting down/)
   assert.equal(archived.length, 2, 'the half-made relay session of a failed group create must be archived too')
   assert.equal(Object.keys(rt.state.rooms).length, 0)
+})
+
+const RETENTION_DAY = 24 * 60 * 60_000
+function retentionTeam(now = Date.now()) {
+  return {
+    version: 1,
+    mainBotIds: ['m1'],
+    persistentBotId: 'm1',
+    revision: 1,
+    bots: {
+      m1: { id: 'm1', sessionId: 'm1', name: 'Chief', role: 'Chief of Staff', instructions: '', createdAt: 1, lastActivityAt: now },
+      w1: { id: 'w1', sessionId: 'w1', name: 'Writer', role: '', instructions: '', createdAt: 2, lastActivityAt: now },
+    },
+    rooms: {},
+    recycleBin: [],
+    exchanges: [],
+    exchangeTurns: {},
+    pairLoops: {},
+    questions: {},
+  }
+}
+
+function recycledEntry(id = 'w1', recycledAt = Date.now()) {
+  return {
+    version: 1,
+    id,
+    name: 'Writer',
+    reason: 'idle',
+    recycledAt,
+    lastActivityAt: recycledAt - RETENTION_DAY,
+    mainIndex: -1,
+    bot: { id, sessionId: id, name: 'Writer', role: '', instructions: '', createdAt: 2, lastActivityAt: recycledAt - RETENTION_DAY },
+    rooms: [],
+  }
+}
+
+test('retention migration keeps one persistent Bot and validates recycled entries', async (t) => {
+  const team = retentionTeam()
+  delete team.persistentBotId
+  delete team.bots.w1.lastActivityAt
+  team.bots.w1.autoRecycle = 'yes'
+  team.recycleBin = [
+    null,
+    { id: 'broken', bot: {}, recycledAt: 0 },
+    { id: 'm1', name: 'Duplicate active id', bot: { id: 'm1', name: 'Chief' }, recycledAt: 1000, rooms: [] },
+    { id: 'old', name: '', bot: { id: 'old', name: 'Old Bot' }, recycledAt: 1000, lastActivityAt: 0, rooms: [] },
+  ]
+  const { rt: runtime, stop } = start(team)
+  t.after(stop)
+  await runtime.load()
+  assert.equal(runtime.state.persistentBotId, 'm1')
+  assert.ok(Number.isFinite(runtime.state.bots.w1.lastActivityAt))
+  assert.equal(runtime.state.bots.w1.autoRecycle, undefined)
+  assert.deepEqual(runtime.state.recycleBin.map(entry => entry.id), ['old'])
+  assert.equal(runtime.state.recycleBin[0].name, 'Old Bot')
+  assert.equal(runtime.state.recycleBin[0].lastActivityAt, 1000)
+})
+
+test('only the user can switch the persistent Bot and retention exemptions', async (t) => {
+  const { rt: runtime, stop } = start(retentionTeam())
+  t.after(stop)
+  await runtime.load()
+  await runtime.updateBot('w1', { persistent: true })
+  assert.equal(runtime.state.persistentBotId, 'w1')
+  await assert.rejects(runtime.updateBot('w1', { persistent: false }), /Make another Bot persistent/)
+  await assert.rejects(runtime.recycleBot('w1'), /Make another Bot persistent/)
+  await assert.rejects(runtime.deleteBot('w1'), /persistent Bot cannot be deleted/)
+  await assert.rejects(runtime.updateBot('w1', { autoRecycle: true }, 'm1'), /Only the user/)
+  await assert.rejects(runtime.updateBot('w1', { autoRecycle: 'no' }), /autoRecycle must be a boolean/)
+
+  await runtime.updateBot('m1', { persistent: true })
+  await runtime.updateBot('w1', { autoRecycle: false })
+  assert.equal(runtime.state.persistentBotId, 'm1')
+  assert.equal(runtime.state.bots.w1.autoRecycle, false)
+  const result = await runtime.sweepRecycleBin(Date.now() + 4 * RETENTION_DAY)
+  assert.deepEqual(result, { recycled: 0, purged: 0 })
+  assert.ok(runtime.state.bots.w1)
+})
+
+test('recycle and restore preserve Bot data and group coordinates while archiving only its Sessions', async (t) => {
+  const team = retentionTeam()
+  team.bots.w1.segments = [{ sessionId: 'w0', endedAt: 3 }]
+  team.rooms.r1 = {
+    id: 'r1', sessionId: 'r1', name: 'Room', members: ['m1', 'w1'], admin: 'w1',
+    sessions: { m1: 'gm1', w1: 'gw1' },
+    segments: { w1: [{ sessionId: 'gw0', endedAt: 3 }] },
+  }
+  const { call, stop, rt: runtime, ctx, archived } = start(team)
+  t.after(stop)
+  await runtime.load()
+  runtime.state.pairLoops.w1 = { keep: true }
+  let permanentDeletes = 0
+  runtime.onBotDelete(() => { permanentDeletes += 1 })
+  const cleanups = []
+  for (const name of ['archiveBotMemory', 'dropBotLedgers', 'forgetBotSecrets']) {
+    const original = runtime[name]
+    runtime[name] = (...args) => { cleanups.push(name); return original(...args) }
+  }
+  const archivedIds = new Set()
+  const unarchived = []
+  ctx.workspaceRegistry.archivedSessionIds = []
+  ctx.workspaceRegistry.archiveSession = async (sessionId, options) => {
+    archivedIds.add(sessionId)
+    ctx.workspaceRegistry.archivedSessionIds = [...archivedIds]
+    archived.push([sessionId, options])
+  }
+  ctx.workspaceRegistry.unarchiveSession = async (sessionId) => {
+    archivedIds.delete(sessionId)
+    ctx.workspaceRegistry.archivedSessionIds = [...archivedIds]
+    unarchived.push(sessionId)
+  }
+
+  const recycled = await call('recycle-bot', { id: 'w1' })
+  assert.equal(recycled.ok, true, JSON.stringify(recycled))
+  assert.equal(runtime.state.bots.w1, undefined)
+  assert.equal(runtime.state.recycleBin.length, 1)
+  assert.equal(runtime.state.recycleBin[0].bot.name, 'Writer')
+  assert.deepEqual(runtime.state.pairLoops.w1, { keep: true })
+  assert.deepEqual(runtime.state.rooms.r1.members, ['m1'])
+  assert.equal(runtime.state.rooms.r1.admin, null)
+  assert.deepEqual(runtime.state.rooms.r1.sessions, { m1: 'gm1' })
+  assert.deepEqual([...archivedIds].sort(), ['gw0', 'gw1', 'w0', 'w1'])
+  assert.equal(permanentDeletes, 0)
+  assert.deepEqual(cleanups, [])
+
+  runtime.state.rooms.r1.sessions.w1 = 'new-gw1'
+  const conflict = await call('restore-recycled-bot', { id: 'w1' })
+  assert.equal(conflict.ok, false)
+  assert.match(conflict.error.message, /new data/)
+  assert.equal(runtime.state.recycleBin.length, 1)
+  delete runtime.state.rooms.r1.sessions.w1
+
+  const restored = await call('restore-recycled-bot', { id: 'w1' })
+  assert.equal(restored.ok, true, JSON.stringify(restored))
+  assert.equal(runtime.state.bots.w1.name, 'Writer')
+  assert.equal(runtime.state.recycleBin.length, 0)
+  assert.deepEqual(runtime.state.rooms.r1.members, ['m1', 'w1'])
+  assert.equal(runtime.state.rooms.r1.admin, 'w1')
+  assert.equal(runtime.state.rooms.r1.sessions.w1, 'gw1')
+  assert.equal(archivedIds.has('w1'), false)
+  assert.equal(archivedIds.has('gw1'), false)
+  assert.equal(archivedIds.has('w0'), true)
+  assert.equal(archivedIds.has('gw0'), true)
+  assert.ok(unarchived.includes('w1') && unarchived.includes('gw1'))
+  assert.equal(permanentDeletes, 0)
+  assert.deepEqual(cleanups, [])
+  const saved = JSON.parse(readFileSync(join(runtime.home, 'state.json'), 'utf8'))
+  assert.equal(saved.bots.w1.name, 'Writer')
+  assert.deepEqual(saved.recycleBin, [])
+})
+
+test('restore refuses a name conflict without discarding the recycled Bot', async (t) => {
+  const { call, stop, rt: runtime } = start(retentionTeam())
+  t.after(stop)
+  await runtime.load()
+  assert.equal((await call('recycle-bot', { id: 'w1' })).ok, true)
+  runtime.state.bots.other = { id: 'other', sessionId: 'other', name: 'Writer', role: '', instructions: '', createdAt: 3, lastActivityAt: Date.now() }
+  await runtime.save()
+  const conflict = await call('restore-recycled-bot', { id: 'w1' })
+  assert.equal(conflict.ok, false)
+  assert.match(conflict.error.message, /already in use/)
+  assert.equal(runtime.state.recycleBin.length, 1)
+  assert.equal(runtime.state.bots.w1, undefined)
+  runtime.state.bots.other.name = 'Other'
+  await runtime.save()
+  assert.equal((await call('restore-recycled-bot', { id: 'w1' })).ok, true)
+  assert.equal(runtime.state.bots.w1.name, 'Writer')
+})
+
+test('activity resets the idle clock and automatic sweep honors exemptions and privacy', async (t) => {
+  const now = Date.now()
+  const team = retentionTeam(now)
+  team.bots.w1.lastActivityAt = now - 4 * RETENTION_DAY
+  team.bots.w2 = { ...team.bots.w1, id: 'w2', sessionId: 'w2', name: 'Exempt', autoRecycle: false }
+  team.bots.w3 = { ...team.bots.w1, id: 'w3', sessionId: 'w3', name: 'Private', private: true }
+  const { stop, rt: runtime, home } = start(team)
+  t.after(stop)
+  await runtime.load()
+  runtime.noteSessionActivity('w1', now)
+  await runtime.flushBotActivitySave()
+  assert.equal(runtime.state.bots.w1.lastActivityAt, now)
+  assert.equal(JSON.parse(readFileSync(join(home, 'state.json'), 'utf8')).bots.w1.lastActivityAt, now)
+  assert.deepEqual(await runtime.sweepRecycleBin(now), { recycled: 0, purged: 0 })
+
+  runtime.state.bots.w1.lastActivityAt = now - 4 * RETENTION_DAY
+  assert.deepEqual(await runtime.sweepRecycleBin(now), { recycled: 1, purged: 0 })
+  assert.equal(runtime.state.bots.w1, undefined)
+  assert.ok(runtime.state.bots.w2)
+  assert.ok(runtime.state.bots.w3)
+  assert.equal(runtime.state.recycleBin[0].reason, 'idle')
+})
+
+test('recycling refuses private, busy, coordinated, goal-bound, scheduled, and last-Main Bots', async (t) => {
+  const privateTeam = retentionTeam()
+  privateTeam.bots.w1.private = true
+  const privateRun = start(privateTeam)
+  t.after(privateRun.stop)
+  await privateRun.rt.load()
+  await assert.rejects(privateRun.rt.recycleBot('w1'), /Private Bots/)
+
+  const busyRun = start(retentionTeam())
+  t.after(busyRun.stop)
+  await busyRun.rt.load()
+  busyRun.rt.live.set('w1', { turn: 1 })
+  await assert.rejects(busyRun.rt.recycleBot('w1'), /turns, tasks and approvals/)
+  busyRun.rt.live.clear()
+  const realCoordDb = busyRun.rt.existingCoordDb
+  busyRun.rt.existingCoordDb = () => ({
+    readonly: false,
+    isClosed: () => false,
+    listWorks: () => [{ workId: 'work-1' }],
+    listCalls: () => [],
+  })
+  await assert.rejects(busyRun.rt.recycleBot('w1'), /Bot-to-Bot work/)
+  busyRun.rt.existingCoordDb = realCoordDb
+  busyRun.rt.state.rooms.r1 = { id: 'r1', sessionId: 'r1', name: 'Room', members: ['m1', 'w1'], admin: 'm1', sessions: {}, goal: { status: 'active' } }
+  await assert.rejects(busyRun.rt.recycleBot('w1'), /group Goal/)
+  delete busyRun.rt.state.rooms.r1
+  busyRun.rt.state.persistentBotId = 'w1'
+  busyRun.rt.state.bots.w1.private = true
+  await assert.rejects(busyRun.rt.recycleBot('m1'), /at least one Main Bot/)
+
+  const scheduledTeam = retentionTeam()
+  const scheduledRun = start(scheduledTeam, { schedules: { catalog: async () => [{ id: 'task-1', status: 'active', scheduledAt: new Date(Date.now() + 60_000).toISOString(), target: { kind: 'session', sessionId: 'w1' } }] } })
+  t.after(scheduledRun.stop)
+  await scheduledRun.rt.load()
+  await assert.rejects(scheduledRun.rt.recycleBot('w1'), /scheduled tasks/)
+})
+
+test('expired recycled Bots require confirmation for manual purge and are purged by sweep', async (t) => {
+  const now = Date.now()
+  const team = retentionTeam(now)
+  delete team.bots.w1
+  team.recycleBin = [
+    recycledEntry('w1', now - 31 * RETENTION_DAY),
+    recycledEntry('w2', now - 31 * RETENTION_DAY),
+  ]
+  const { call, stop, rt: runtime, home } = start(team)
+  t.after(stop)
+  await runtime.load()
+  let permanentDeletes = 0
+  runtime.onBotDelete(() => { permanentDeletes += 1 })
+  const refused = await call('purge-recycled-bot', { id: 'w1', confirm: false })
+  assert.equal(refused.ok, false)
+  assert.equal(runtime.state.recycleBin.length, 2)
+  assert.equal((await call('purge-recycled-bot', { id: 'w1', confirm: true })).ok, true)
+  assert.deepEqual(runtime.state.recycleBin.map(entry => entry.id), ['w2'])
+  assert.equal(permanentDeletes, 1)
+  assert.deepEqual(await runtime.sweepRecycleBin(now), { recycled: 0, purged: 1 })
+  assert.equal(runtime.state.bots.w1, undefined)
+  assert.equal(runtime.state.bots.w2, undefined)
+  assert.deepEqual(runtime.state.recycleBin, [])
+  assert.equal(permanentDeletes, 2)
+  const saved = JSON.parse(readFileSync(join(home, 'state.json'), 'utf8'))
+  assert.equal(saved.bots.w1, undefined)
+  assert.deepEqual(saved.recycleBin, [])
+})
+
+test('a purge refused before deletion leaves the original recycled Bot restorable', async (t) => {
+  const team = retentionTeam()
+  delete team.bots.w1
+  const entry = recycledEntry('w1')
+  entry.rooms = [{
+    id: 'r1', name: 'Room', memberIndex: 1, wasAdmin: true,
+    data: { sessions: 'gw1', segments: [{ sessionId: 'gw0', endedAt: 3 }] },
+  }]
+  team.recycleBin = [entry]
+  team.rooms.r1 = { id: 'r1', sessionId: 'r1', name: 'Room', members: ['m1'], admin: null, sessions: { m1: 'gm1' }, segments: {} }
+  const { stop, rt: runtime, home } = start(team)
+  t.after(stop)
+  await runtime.load()
+  runtime.onBotDelete(() => { throw new Error('delete refused by test') })
+  await assert.rejects(runtime.purgeRecycledBot('w1'), /delete refused by test/)
+  assert.equal(runtime.state.bots.w1, undefined)
+  assert.equal(runtime.state.recycleBin.length, 1)
+  assert.equal(runtime.state.recycleBin[0].name, 'Writer')
+  assert.deepEqual(runtime.state.rooms.r1.members, ['m1'])
+  assert.equal(runtime.state.rooms.r1.admin, null)
+  assert.deepEqual(runtime.state.rooms.r1.sessions, { m1: 'gm1' })
+  assert.deepEqual(runtime.state.rooms.r1.segments, {})
+  const saved = JSON.parse(readFileSync(join(home, 'state.json'), 'utf8'))
+  assert.equal(saved.bots.w1, undefined)
+  assert.equal(saved.recycleBin.length, 1)
+  assert.equal(saved.recycleBin[0].bot.name, 'Writer')
+  assert.deepEqual(saved.rooms.r1.members, ['m1'])
+  assert.deepEqual(saved.rooms.r1.sessions, { m1: 'gm1' })
+})
+
+test('overlapping recycle requests commit only one recycled entry', async (t) => {
+  const { stop, rt: runtime } = start(retentionTeam())
+  t.after(stop)
+  await runtime.load()
+  const results = await Promise.allSettled([runtime.recycleBot('w1'), runtime.recycleBot('w1')])
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1)
+  const rejected = results.find(result => result.status === 'rejected')
+  assert.match(rejected.reason.message, /already being changed/)
+  assert.equal(runtime.state.bots.w1, undefined)
+  assert.equal(runtime.state.recycleBin.length, 1)
+})
+
+test('a save during Bot recycling cannot resurrect its archived Sessions', async (t) => {
+  const { call, stop, rt: runtime, ctx } = start(retentionTeam())
+  t.after(stop)
+  await runtime.load()
+  const archivedIds = new Set()
+  const unarchived = []
+  const syncArchived = () => { ctx.workspaceRegistry.archivedSessionIds = [...archivedIds] }
+  let saveStarted = false
+  syncArchived()
+  ctx.workspaceRegistry.archiveSession = async (sessionId) => {
+    archivedIds.add(sessionId)
+    syncArchived()
+    if (sessionId === 'w1' && !saveStarted) {
+      saveStarted = true
+      void runtime.save().catch(() => {})
+    }
+  }
+  ctx.workspaceRegistry.unarchiveSession = async (sessionId) => {
+    unarchived.push(sessionId)
+    archivedIds.delete(sessionId)
+    syncArchived()
+  }
+  assert.equal((await call('recycle-bot', { id: 'w1' })).ok, true)
+  await runtime.waitForRestore()
+  await settle()
+  assert.equal(unarchived.includes('w1'), false, `unarchived: ${JSON.stringify(unarchived)}`)
+  assert.equal(archivedIds.has('w1'), true)
+})
+
+test('Bot recycling waits for an in-flight Session restore before its final archive', async (t) => {
+  const { call, stop, rt: runtime, ctx } = start(retentionTeam())
+  t.after(stop)
+  await runtime.load()
+  const archivedIds = new Set(['w1'])
+  const events = []
+  const syncArchived = () => { ctx.workspaceRegistry.archivedSessionIds = [...archivedIds] }
+  let releaseUnarchive
+  let markUnarchiveStarted
+  const unarchiveStarted = new Promise(resolve => { markUnarchiveStarted = resolve })
+  syncArchived()
+  ctx.workspaceRegistry.unarchiveSession = async (sessionId) => {
+    events.push(`unarchive:start:${sessionId}`)
+    if (sessionId === 'w1') {
+      markUnarchiveStarted()
+      await new Promise(resolve => { releaseUnarchive = resolve })
+    }
+    archivedIds.delete(sessionId)
+    syncArchived()
+    events.push(`unarchive:end:${sessionId}`)
+  }
+  ctx.workspaceRegistry.archiveSession = async (sessionId) => {
+    events.push(`archive:${sessionId}`)
+    archivedIds.add(sessionId)
+    syncArchived()
+  }
+
+  const saving = runtime.save()
+  await unarchiveStarted
+  await saving
+  const recycling = call('recycle-bot', { id: 'w1' })
+  await until(() => runtime.deletingBots.has('w1'))
+  assert.equal(events.includes('archive:w1'), false, 'recycle archived before the earlier restore settled')
+  releaseUnarchive()
+  assert.equal((await recycling).ok, true)
+  await runtime.waitForRestore()
+  assert.equal(archivedIds.has('w1'), true)
+  assert.ok(events.indexOf('unarchive:end:w1') < events.indexOf('archive:w1'), JSON.stringify(events))
+})
+
+test('a failed first Bot creation does not leave a stale persistent id', async (t) => {
+  const { stop, rt: runtime, ctx, home } = start(undefined, { models: ['deepseek-v4-flash'] })
+  t.after(stop)
+  await runtime.load()
+  ctx.sessionTitle.rename = async () => { throw new Error('workspace controller is shutting down') }
+  await assert.rejects(runtime.bootstrap(), /shutting down/)
+  assert.deepEqual(runtime.state.mainBotIds, [])
+  assert.equal(runtime.state.persistentBotId, null)
+  await runtime.save()
+  const saved = JSON.parse(readFileSync(join(home, 'state.json'), 'utf8'))
+  assert.deepEqual(saved.mainBotIds, [])
+  assert.equal(saved.persistentBotId, null)
 })

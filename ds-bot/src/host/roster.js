@@ -9,6 +9,7 @@ import { ROOM_MAX_MEMBERS, ROOM_MODES, ROOM_NAME_MAX, ROOM_NOTICE_MAX, ROOM_TODO
 import { currentColor, isColor, normalize, unquote } from './text.js'
 import { comparePinOrder, reorderIdList } from '../shared/conversation-order.js'
 import { nameProblem } from '../shared/mentions.js'
+import { createBotRetention } from './bot-retention.js'
 
 const BROWSER_GRANT_KINDS = new Set(['post', 'upload', 'download', 'delete', '*'])
 export const API_ACTOR = Symbol('external API')
@@ -711,11 +712,13 @@ export function install(rt) {
         ...(resolvedSecId ? { sectionId: resolvedSecId } : {}),
         instructions: String(instructions).trim(),
         createdAt: Date.now(),
+        lastActivityAt: Date.now(),
         createdBy: createdBy ?? null,
         capabilities: [],
         packs: [],
       }
       if (main) state.mainBotIds.push(id)
+      retention.ensurePersistent()
       const creator = createdBy === 'api:external' ? { name: 'The external API' } : rt.botOf(createdBy)
       const original = rt.botOf(copyOf)
       const language = rt.uiLanguage?.()
@@ -769,6 +772,7 @@ export function install(rt) {
       // The Bot's Session was already made: archive it instead of leaving an orphan.
       delete state.bots[id]
       state.mainBotIds = state.mainBotIds.filter(other => other !== id)
+      retention.ensurePersistent()
       rt.chatOwners.delete(id)
       // A save that another change queued meanwhile still carries this Bot; a later
       // one writes the team without it.
@@ -914,6 +918,14 @@ export function install(rt) {
     }
     if (patch.private !== undefined && actorId !== undefined) {
       throw new Error(`Only the user can make ${bot.name} private or open`)
+    }
+    if ((patch.persistent !== undefined || patch.autoRecycle !== undefined) && actorId !== undefined) {
+      throw new Error(`Only the user can change ${bot.name}’s retention settings`)
+    }
+    if (patch.persistent !== undefined && typeof patch.persistent !== 'boolean') throw new Error('persistent must be a boolean')
+    if (patch.autoRecycle !== undefined && typeof patch.autoRecycle !== 'boolean') throw new Error('autoRecycle must be a boolean')
+    if (patch.persistent === false && state.persistentBotId === id) {
+      throw new Error('Make another Bot persistent before clearing this one')
     }
     // The preset belongs to the user alone: no Bot may choose it for itself or another
     // one through update_bot.
@@ -1081,6 +1093,9 @@ export function install(rt) {
     }
     if (flag === true) bot.private = true
     else if (flag === false) delete bot.private
+    if (patch.autoRecycle !== undefined) bot.autoRecycle = patch.autoRecycle
+    if (patch.persistent === true) state.persistentBotId = id
+    retention.ensurePersistent()
     if (presetId !== undefined) {
       if (presetId === null) {
         delete bot.agentPreset
@@ -2214,10 +2229,11 @@ export function install(rt) {
     await rt.save()
   }
 
-  async function deleteBot(id) {
+  async function deleteBot(id, { allowMain = false, allowPersistent = false } = {}) {
     const bot = liveBot(id)
     if (bot === undefined) throw new Error('Unknown Bot')
-    if (rt.isMain(id)) throw new Error('A Main Bot cannot be deleted; remove its Main Bot role first')
+    if (!allowMain && rt.isMain(id)) throw new Error('A Main Bot cannot be deleted; remove its Main Bot role first')
+    if (!allowPersistent && state.persistentBotId === id) throw new Error('The persistent Bot cannot be deleted; make another Bot persistent first')
     deleting.add(id)
     try {
       sentKickoffs.delete(id)
@@ -2323,6 +2339,7 @@ export function install(rt) {
           if (archivePath !== undefined) closedArchive.archivePath = archivePath
           delete closedArchive.archiving
         }
+        retention.ensurePersistent()
         const failed = await saveForDelete()
         for (const room of touched) await rt.selectRoomSession?.(rt.sessionOfRoom(room), room)
         // Same as deleteRoom: stopActivity removes the Session's armed scheduled tasks.
@@ -2373,6 +2390,8 @@ export function install(rt) {
     await bootstrapping
   }
 
+  const retention = createBotRetention(rt, { state, deleting, followMemberNames, deleteBot })
+
   Object.assign(rt, {
     agentPresetCatalog,
     checkedPreset,
@@ -2416,5 +2435,16 @@ export function install(rt) {
     roomBusy, autoRoomName, retitleRoom, createRoom, updateRoom, deleteRoom, deletingBots: deleting, deletingRooms,
     addRoomTodo, setRoomTodoDone, removeRoomTodo, clearDoneRoomTodos,
     setMain, deleteBot, bootstrap, releaseKickoff, greetingOut, holdKickoffAgain, clearSentKickoff, userWrote, userAnswered,
+    ensurePersistentBot: retention.ensurePersistent,
+    flushBotActivitySave: retention.flushActivitySave,
+    noteBotActivity: retention.noteBotActivity,
+    noteRoomActivity: retention.noteRoomActivity,
+    noteSessionActivity: retention.noteSessionActivity,
+    recycleBot: retention.recycleBot,
+    restoreBot: retention.restoreBot,
+    purgeRecycledBot: retention.purgeRecycledBot,
+    recycleBinView: retention.recycleBinView,
+    retentionView: retention.retentionView,
+    sweepRecycleBin: retention.sweepRecycleBin,
   })
 }

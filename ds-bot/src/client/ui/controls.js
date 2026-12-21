@@ -75,12 +75,13 @@ export function useStableBusyWidth(busy) {
     return w > 0 ? Math.ceil(w) : 0
   }
 
+  // Idle confirmation labels can change width without changing `busy`.
   useLayoutEffect(() => {
     if (!busy) {
       const w = readWidth()
       if (w > 0) measured.current = w
     }
-  }, [busy])
+  })
 
   const capture = () => {
     const w = readWidth()

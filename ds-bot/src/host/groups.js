@@ -10190,6 +10190,8 @@ export function install(rt) {
   }
 
   async function postToRoom(room, sender, text, extra = {}, files = []) {
+    rt.noteRoomActivity?.(room.id)
+    rt.noteBotActivity?.(sender?.id)
     text = rt.redactGroupVault?.(rt.sessionOfRoom(room), text, { storage: true }) ?? text
     const { imOrigin, callerOrigin, called, externalInviteReply, ...postExtra } = extra
     const stopGen = roomStopGen.get(room.id) ?? 0

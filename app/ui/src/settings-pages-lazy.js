@@ -176,6 +176,11 @@ export const ProviderPage = lazyPage(
   'ProviderPage',
   { styles: [['providers', 'PROVIDERS_CSS']] },
 )
+export const RecycleBinSection = lazyPage(
+  () => import('../../../ds-bot/src/client/kept-private.js'),
+  'RecycleBinSection',
+  { chunkPattern: /\/kept-private(?:-[^/?#]+)?\.js(?:$|[?#])/i },
+)
 export const SchedulesPage = lazyPage(
   () => import('../../../ds-bot/src/client/schedules.js'),
   'SchedulesPage',

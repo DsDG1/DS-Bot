@@ -2063,6 +2063,21 @@ body[data-bt-effects=off] :is(.bt-typing-bg,.bt-typing-bg-ico,.bt-typing-bg:hove
 body[data-bt-effects=off] .bt-typing-bg:active:not(:disabled){scale:none!important}
 body[data-bt-effects=off] .bt-typing-task:active:not(:disabled){scale:none!important}
 body[data-bt-effects=off] :is([data-bt-enter="new"],[data-bt-enter="after-collapse"],.bt-to-bottom,.bt-news,.bt-typing,.bt-typing-text,.bt-typing-label){animation:none!important}
+.bt-set-bot-flags{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;flex-wrap:wrap}
+@container (max-width:440px){
+  button.bt-set-row.bt-set-team-bot-row{flex-wrap:wrap}
+  button.bt-set-row.bt-set-team-bot-row>.bt-set-bot{flex:1 1 100%;flex-wrap:wrap}
+  button.bt-set-row.bt-set-team-bot-row .bt-set-bot-flags{flex:1 1 160px}
+  button.bt-set-row.bt-set-team-bot-row>.bt-set-bot-model{flex:1 1 100%;max-width:100%;white-space:normal}
+  button.bt-set-row.bt-set-team-bot-row>.bt-chevron{display:none}
+}
+@media (max-width:768px){
+  button.bt-set-row.bt-set-team-bot-row{flex-wrap:wrap}
+  button.bt-set-row.bt-set-team-bot-row>.bt-set-bot{flex:1 1 100%;flex-wrap:wrap}
+  button.bt-set-row.bt-set-team-bot-row .bt-set-bot-flags{flex:1 1 160px}
+  button.bt-set-row.bt-set-team-bot-row>.bt-set-bot-model{flex:1 1 100%;max-width:100%;white-space:normal}
+  button.bt-set-row.bt-set-team-bot-row>.bt-chevron{display:none}
+}
 `
 
 // -------------------------------------------------------------------------

@@ -91,6 +91,7 @@ const SHARED_ROSTER_FIELDS = [
   'connectors', 'capabilities', 'capabilityStatuses', 'phone', 'api', 'secretRequests',
   'connectorRequests', 'mailRequests', 'imStatus', 'imVia', 'apiVia', 'memoryReviews',
   'plugins', 'inbox', 'botTails', 'releaseNotes', 'closedCards', 'resolvedViews', 'imageLimits',
+  'persistentBotId', 'idleDays', 'purgeDays', 'recycleBin',
 ]
 
 // A Bot's chat is a chain of Sessions ("parts"): the Bot id is its first part's id

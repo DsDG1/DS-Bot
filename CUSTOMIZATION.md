@@ -1,6 +1,6 @@
 # 本地魔改说明
 
-本仓库包含针对自有部署的本地改动，不完全等同于上游 DS Bot。**每次从上游同步代码后，必须检查并可能重新适配这里的改动**，否则升级会覆盖或破坏登录功能。
+本仓库包含针对自有部署的本地改动，不完全等同于上游 DS Bot。**每次从上游同步代码后，必须检查并可能重新适配这里的改动**，否则升级会覆盖或破坏登录、Bot 保留策略等功能。
 
 ## 当前本地改动
 
@@ -19,7 +19,7 @@
   - 如果没有配置任何账号环境变量，会自动保持 DSH 自带登录不生效，并在日志里提示，避免把自己锁在门外。
   - 密码只从环境变量读取，不写入代码、配置文件或日志。
 
-### 环境变量
+#### 登录环境变量
 
 | 变量 | 说明 |
 |---|---|
@@ -38,7 +38,7 @@ docker compose up -d
 
 如果前面还有 Caddy 的 `basic_auth`，自建登录生效后可以按需移除那一层，避免浏览器连续弹两次登录；保留也可以作为额外保护。
 
-### 已存在数据卷时刷新 profile 里的插件
+#### 已存在数据卷时刷新 profile 里的插件
 
 上游 Docker 镜像重建后不会自动升级 `/data/profiles/web` 里已经安装的插件（见 `docker/README.md` 的 Updating 一节）。如果沿用已有的 `DATA_DIR`，只 `docker compose build && up -d` 仍会运行旧版 `ds-bot`，表现为启动日志里还有 `?token=`、`/login` 返回 404。需要把新镜像里的插件同步到现有 profile（保留数据，只更新 `node_modules/ds-bot`）：
 
@@ -53,7 +53,25 @@ docker compose up -d
 
 其中 `1000:1000` 换成实际的 `PUID:PGID`。如果希望不用手动操作，也可以在本仓库自行修改 `docker/entrypoint.sh`，在每次启动时检查镜像版 `ds-bot` 与 profile 内是否一致并同步；这同样属于本地魔改，需要写入下面“以后更新上游时必须做的事”。
 
-## 实现方式与上游风险
+### 2. 持久 Bot 与回收站
+
+- 唯一持久 Bot 由 `state.persistentBotId` 标识，与 Main Bot 角色相互独立，可以在 Settings → Bots → Retention 中切换。旧数据迁移时默认选择首个 Main Bot；没有 Main Bot 时选择最早创建的 Bot。
+- 非持久、非 Private 的 Bot 在 72 小时没有任何私聊、群聊或 Bot 间会话活动后，会进入回收站。有进行中的任务、审批、群目标或协调调用时暂不回收；没有可接替的公开 Bot 时，最后一个 Main Bot 也暂不回收。
+- `autoRecycle: false` 只豁免自动回收，仍可手动回收。Private Bot 不自动也不手动回收。持久 Bot 不能回收或永久删除，必须先把持久标记转移给另一个 Bot。
+- 手动回收和回收站内的永久删除都沿用“4 秒内再次点击确认”的交互，双击不会直接触发危险操作。
+- 回收会保留会话、记忆和群成员关系，默认 30 天内可以恢复。启动 30 秒后以及之后每小时执行清理，过期条目通过现有 `deleteBot` 路径永久删除；只读主机跳过清理。
+- 新增状态字段：`persistentBotId`、`recycleBin`、Bot 的 `lastActivityAt` 和 `autoRecycle`。旧存档会自动迁移。
+
+#### 保留期环境变量
+
+| 变量 | 说明 |
+|---|---|
+| `DS_BOT_RECYCLE_DAYS` | 自动回收前允许的空闲天数，默认 `3` |
+| `DS_BOT_RECYCLE_PURGE_DAYS` | 回收后允许恢复的天数，默认 `30` |
+
+两个值都接受 `0`–`3650` 的数值，非法值回退到默认值。`0` 没有宽限期，因此生产环境通常应保留正数。示例见 `docker/.env.example`；修改后需重启容器。
+
+## 登录实现方式与上游风险
 
 该功能通过包装 DSH 的 `ctx.connection` 服务方法实现，没有修改 `/usr/local/lib/node_modules` 下的 DSH 文件：
 
@@ -73,6 +91,20 @@ docker compose up -d
 - `dsh-host-frontend-static` 对 `ctx.connection.authorizeIndex` 的调用
 - `dsh-api-gateway` 对 `ctx.connection.admitConnection` 的调用（其内部调用 `admit`）
 
+## 保留策略实现方式与上游风险
+
+保留策略完全位于 DS Bot 插件内，没有修改 DSH：
+
+- `ds-bot/src/host/bot-retention.js` 导出 `createBotRetention(rt, { state, deleting, followMemberNames, deleteBot })`，负责活动记录、回收/恢复/永久删除的事务、失败回滚和定时清理。
+- `ds-bot/src/host/recycle-policy.js` 统一读取两个保留期配置；`store.js` 负责存档迁移，并在归档会话时防止共享存储把刚回收的会话误解归档。
+- `roster.js` 接线 `ensurePersistent`、`noteBotActivity` / `noteRoomActivity` / `noteSessionActivity`、`recycleBot`、`restoreBot`、`purgeRecycledBot`、`retentionView` 和 `sweepRecycleBin`。`deleteBot` 新增可选参数 `{ allowMain, allowPersistent }`，普通用户删除仍默认拒绝持久 Bot。
+- `updateBot` 接受用户专属的 `persistent` / `autoRecycle` 校验；`turns.js`、`delivery.js`、`groups.js` 和 `channel.js` 上报活动。
+- `channel.js` 新增 `bot-retention` 路由域：`recycle-bot`、`restore-recycled-bot`、`purge-recycled-bot`。永久删除路由必须附带 `confirm: true`。三个端点还必须在 `shared/remote-endpoints.js` 分类，并在 `shared/browser-endpoints.js` 与现有 Bot 删除操作保持一致的浏览器白名单策略。
+- 客户端在既有的 `src/client/kept-private.js` 中导出 `RecycleBinSection`，与 `KeptPrivateSection` 复用已经审查的桌面 lazy 导入；并通过 `sources.js`、`team-core/actions.js`、`settings.js`、`bot-settings.js`、`context-menu.js` 和 `details-drawer.js` 接线。桌面端必须同时更新 `app/ui/src/settings-pages-lazy.js` 的 lazy export，不能为新增 Settings 组件随意扩充跨包 import 白名单。
+- `src/host/rt-types.d.ts` 由 `node scripts/rt-contract.mjs --write-types` 生成，不要手工单独修改。`client.js`、`link.js` 等构建产物也必须随源码一起提交。
+
+上游同步后重点确认上述函数签名、rt 方法、路由域名及 `deleteBot` / `updateBot` 参数仍一致；尤其不要丢失回收提交后的会话重新归档、重复回收保护和永久删除失败回滚。
+
 ## 以后更新上游时必须做的事
 
 1. 拉取/合并上游（`git fetch origin`，按仓库流程 rebase 或 merge），不要用上游文件整份覆盖本地改动。
@@ -80,19 +112,30 @@ docker compose up -d
    - `ds-bot/index.js`：`accountAuth` 的导入和 `MODULES` 中的注册
    - `ds-bot/src/host/entry.js`：`inject` 中是否仍有 `connection`
    - `ds-bot/src/host/account-auth.js`、`ds-bot/test/account-auth.test.js`
-   - `docker/.env.example`：账号相关环境变量注释
+   - `ds-bot/src/host/bot-retention.js`、`recycle-policy.js`，以及 `store.js`、`roster.js`、`channel.js` 中的保留策略接线
+   - `ds-bot/src/client/kept-private.js` 中的 `RecycleBinSection`、Settings/Bot Settings 接线和六种语言文案
+   - `app/ui/src/settings-pages-lazy.js`：`RecycleBinSection` 的 lazy export
+   - `docker/.env.example`：账号和保留期环境变量注释
 3. 如果上游改动了 DSH 或 DS Bot 的认证/连接服务，必须对照新代码检查上面列出的 `admit` / `authorizeIndex` / `authorizeConnect` / `authenticatedUrl` / `browserPeer` 签名与调用方；如果方法名、返回结构或路由注册方式发生变化，适配 `account-auth.js` 并更新测试。
-4. 运行检查（至少执行与改动相关的部分）：
+4. 如果上游改动了 Bot 生命期、会话归档或 Settings，必须重新检查“保留策略实现方式与上游风险”列出的接口，并运行 `ds-bot/test/roster.test.js`、`recycle-bin.test.js`、`bot-settings.test.js`、`settings-redesign.test.js` 和 `test/browser/recycle-bin.test.js`。桌面端还需运行 `app/test/lazy-boundaries-and-styles.test.mjs`。
+5. 运行检查并重新生成提交产物：
    ```sh
    cd ds-bot
-   node --import ./test/harness-resolve.mjs --test test/account-auth.test.js
+   npm run harness
    npm test
    npm run lint
+   npm run build
+   node scripts/build-client.mjs --check
+   node scripts/build-link.mjs --check
+   cd ../app
+   npm test
+   npm run build
    ```
-5. 重新构建镜像，并按上面的办法刷新已存在 `/data` profile 里的 `ds-bot`，然后验证：
+6. 重新构建镜像，并按上面的办法刷新已存在 `/data` profile 里的 `ds-bot`，然后验证：
    - 启动日志里的 `dsh web:` 地址没有 `?token=...`
    - 未登录访问 `/` 跳到 `/login`，`/login` 返回 200
    - 错误密码返回 401，正确账号密码登录后能进入页面且 API/WebSocket 可用
    - `/logout` 后会话失效
    - 不配置账号环境变量时不会把自己锁死（回退到自带登录）
-6. 最后更新本文件：写清本次适配的上游版本/提交、检查过的接口和验证结果。**这份文件和 `account-auth.js` 一样属于本地维护项，每次上游更新都要跟着维护。**
+   - 在**隔离测试数据目录**中用较短保留期验证：活动会推迟自动回收，持久/Private/豁免 Bot 不会被自动回收，回收后可恢复，过期后才永久删除
+7. 最后更新本文件：写清本次适配的上游版本/提交、检查过的接口和验证结果。**这份文件和上述本地模块一样属于本地维护项，每次上游更新都要跟着维护。**

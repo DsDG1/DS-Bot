@@ -275,6 +275,7 @@ export function ContextMenu({ menu, roster, actions, useWork, useSessions, leavi
   const isTile = roster.mainBotId === menu.id
   const mainCount = (roster.mainBotIds ?? []).length
   const isPrivate = bot?.private === true
+  const isPersistent = bot !== undefined && roster.persistentBotId === bot.id
   const deleteLabel = armedDelete
     ? t('Click again to delete')
     : (room ? t('Delete group') : t('Delete'))
@@ -307,7 +308,7 @@ export function ContextMenu({ menu, roster, actions, useWork, useSessions, leavi
     bot ? (waits?.waits ?? []).map(item => [t('Give up waiting for {name}', { name: item.name ?? t('a Bot') }), SignOutIcon, () => actions.abandonWork(item.id)]) : [],
     [
       isMainBot ? null : [t('Hide from sidebar'), HideIcon, () => actions.setFlags(menu.id, { hidden: true })],
-      isMainBot ? null : [deleteLabel, TrashIcon, () => (bot ? actions.deleteBot(bot.id) : actions.deleteRoom(menu.id)), true, false, true],
+      isMainBot || isPersistent ? null : [deleteLabel, TrashIcon, () => (bot ? actions.deleteBot(bot.id) : actions.deleteRoom(menu.id)), true, false, true],
     ],
   ].map(group => group.filter(Boolean)).filter(group => group.length > 0)
   const mainMenu = h('div', { ref, className: 'bt-menu', role: 'menu', 'aria-label': t('{name} actions', { name: bot?.name ?? room.name }), style: place, 'data-leaving': leaving || undefined },

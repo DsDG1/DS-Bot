@@ -75,7 +75,7 @@ export function install(rt) {
   const { ctx, home, statePath } = rt
 
   /** @type {{version:1, lastSeenVersion?:string, workspaceId?:string, mainBotIds:string[], bots:Record<string,any>, privateArchives:any[], rooms:Record<string,any>, agents:Record<string,any>, sections:any[], capabilities:{items:Record<string,any>}, exchanges:any[], exchangeTurns:Record<string,number[]>, contextParts:Record<string,any>, revision:number}} */
-  const state = { version: 1, mainBotIds: [], bots: {}, privateArchives: [], rooms: {}, agents: {}, sections: [], capabilities: { items: {} }, plugins: { slots: {}, enabled: {}, offFor: {}, custom: {}, snapshots: {}, sources: [], knownPrefixes: {} }, exchanges: [], exchangeTurns: {}, works: {}, closedWorks: {}, pairLoops: {}, workSeq: 0, requests: {}, questions: {}, views: {}, resolvedViews: {}, closedCards: {}, closedCardSeqs: {}, prefs: {}, switching: {}, contextParts: {}, revision: 0 }
+  const state = { version: 1, mainBotIds: [], persistentBotId: null, recycleBin: [], bots: {}, privateArchives: [], rooms: {}, agents: {}, sections: [], capabilities: { items: {} }, plugins: { slots: {}, enabled: {}, offFor: {}, custom: {}, snapshots: {}, sources: [], knownPrefixes: {} }, exchanges: [], exchangeTurns: {}, works: {}, closedWorks: {}, pairLoops: {}, workSeq: 0, requests: {}, questions: {}, views: {}, resolvedViews: {}, closedCards: {}, closedCardSeqs: {}, prefs: {}, switching: {}, contextParts: {}, revision: 0 }
   let loaded = null
   let storeReady = false
   let hadPersistedTeam = false
@@ -710,6 +710,14 @@ export function install(rt) {
         delete bot.codeMode
         migrated = true
       }
+      if (bot.autoRecycle !== undefined && typeof bot.autoRecycle !== 'boolean') {
+        delete bot.autoRecycle
+        migrated = true
+      }
+      if (!Number.isFinite(bot.lastActivityAt) || bot.lastActivityAt <= 0) {
+        bot.lastActivityAt = Date.now()
+        migrated = true
+      }
       // LEGACY: Bots saved with a lab ran on that lab's default model; the model they
       // last ran on becomes their own, so dropping the lab changes nothing for them.
       if ('lab' in bot) {
@@ -832,6 +840,56 @@ export function install(rt) {
     }
     state.mainBotIds = state.mainBotIds.filter(id => state.bots[id])
     if (!Array.isArray(state.privateArchives)) state.privateArchives = []
+    if (!Array.isArray(state.recycleBin)) {
+      state.recycleBin = []
+      migrated = true
+    }
+    {
+      const seen = new Set()
+      const kept = []
+      for (const entry of state.recycleBin) {
+        const valid = entry && typeof entry === 'object' && !Array.isArray(entry)
+          && typeof entry.id === 'string' && entry.id !== ''
+          && entry.bot && typeof entry.bot === 'object' && !Array.isArray(entry.bot)
+          && Number.isFinite(entry.recycledAt) && entry.recycledAt > 0
+          && !seen.has(entry.id)
+          && own(state.bots, entry.id) === undefined
+        if (!valid) {
+          migrated = true
+          continue
+        }
+        if (entry.bot.id !== entry.id) {
+          entry.bot.id = entry.id
+          migrated = true
+        }
+        if (typeof entry.name !== 'string' || entry.name === '') {
+          entry.name = String(entry.bot.name ?? entry.id)
+          migrated = true
+        }
+        if (!Number.isFinite(entry.lastActivityAt) || entry.lastActivityAt <= 0) {
+          entry.lastActivityAt = entry.recycledAt
+          migrated = true
+        }
+        seen.add(entry.id)
+        kept.push(entry)
+      }
+      if (kept.length !== state.recycleBin.length) {
+        state.recycleBin = kept
+        migrated = true
+      }
+    }
+    const fallbackPersistentId = state.mainBotIds[0]
+      ?? Object.values(state.bots).reduce((oldest, bot) => (
+        oldest === undefined || (bot.createdAt ?? 0) < (oldest.createdAt ?? 0) ? bot : oldest
+      ), undefined)?.id
+      ?? null
+    if (!Object.hasOwn(parsed ?? {}, 'persistentBotId')) {
+      state.persistentBotId = fallbackPersistentId
+      migrated = true
+    } else if (typeof state.persistentBotId !== 'string' || own(state.bots, state.persistentBotId) === undefined) {
+      if (state.persistentBotId !== null || fallbackPersistentId !== null) migrated = true
+      state.persistentBotId = fallbackPersistentId
+    }
     if (!Array.isArray(state.sections)) state.sections = []
     else {
       const seen = new Set()
@@ -1622,15 +1680,18 @@ export function install(rt) {
     }
     const held = [...chatOwners.keys(), ...groupOwners.keys(), ...roomOwners.keys()].filter(id => archived.has(id))
     if (held.length === 0) return
-    // A room deleteRoom() is carrying out archives its Sessions BEFORE the room record
-    // leaves the state, so an overlapping save() indexes the still-present room and
-    // would resurrect every Session it just archived — deletion then finishes with a
-    // live, un-archived Session behind. Sessions of a room on its way out stay down:
-    // deleteRoom re-archives them once the record is gone (and this lookup can no
-    // longer fire), and if the deletion itself fails, the room leaves the deleting set
-    // and the next save takes the Sessions back out for the retry.
+    // Room deletion and Bot recycling archive Sessions BEFORE their records leave the
+    // state, so an overlapping save() could index the still-present owner and resurrect
+    // every Session just archived. Owners on their way out stay down: the lifecycle
+    // operation re-archives them once the record is gone. If it fails, the owner leaves
+    // the deleting set and the next save takes its Sessions back out for the retry.
     const isSessionRestorable = (sessionId) => {
       if (!chatOwners.has(sessionId) && !groupOwners.has(sessionId) && !roomOwners.has(sessionId)) return false
+      const deletingBots = rt.deletingBots
+      if (deletingBots instanceof Set && deletingBots.size > 0) {
+        const botId = chatOwners.get(sessionId) ?? groupOwners.get(sessionId)?.botId
+        if (botId !== undefined && deletingBots.has(botId)) return false
+      }
       const deletingRooms = rt.deletingRooms
       if (deletingRooms instanceof Set && deletingRooms.size > 0) {
         const direct = roomOwners.get(sessionId)
@@ -1644,9 +1705,9 @@ export function install(rt) {
     if (restorable.length === 0) return
     restoring = (async () => {
       for (const sessionId of restorable) {
-        // Re-check right before each `unarchiveSession` call so a room that entered
-        // `deleteRoom()` (or left `state.rooms`) while earlier items awaited is never
-        // un-archived after deletion starts.
+        // Re-check right before each `unarchiveSession` call so an owner that entered
+        // deletion (or left the state) while earlier items awaited is never un-archived
+        // after deletion starts.
         if (!isSessionRestorable(sessionId)) continue
         await registry.unarchiveSession(sessionId)
           .then(() => warn('ds-bot: current Session %s was archived in DSH; taken back out', sessionId))

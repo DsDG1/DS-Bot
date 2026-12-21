@@ -502,6 +502,31 @@ test('useStableBusyWidth locks pre-busy minWidth during async work and releases 
   assert.equal(tree.props.style, undefined)
 })
 
+test('useStableBusyWidth remeasures an idle confirmation label before busy starts', () => {
+  const { mod, h, render } = loadBundle()
+  let width = 96
+
+  function AsyncBtn({ busy, confirming }) {
+    const stable = mod.useStableBusyWidth(busy)
+    return h('button', {
+      ref: stable.ref,
+      style: stable.style,
+    }, busy ? 'Working…' : confirming ? 'Delete forever?' : 'Delete forever')
+  }
+
+  let tree = render(AsyncBtn, { busy: false, confirming: false })
+  tree.props.ref.current = {
+    get offsetWidth() { return width },
+    getBoundingClientRect: () => ({ width }),
+  }
+  tree = render(AsyncBtn, { busy: false, confirming: false })
+  width = 106
+  tree = render(AsyncBtn, { busy: false, confirming: true })
+  tree = render(AsyncBtn, { busy: true, confirming: true })
+  assert.equal(textOf(tree), 'Working…')
+  assert.equal(tree.props.style?.minWidth, '106px')
+})
+
 test('AboutPage and SecretCard wire useStableBusyWidth and MiddleEllipsis cleanly', async () => {
   const { mod, h, render } = loadBundle()
 
