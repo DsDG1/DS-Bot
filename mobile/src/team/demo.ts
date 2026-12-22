@@ -355,12 +355,16 @@ const call = useMemo(() => async (endpoint: string, payload: unknown = {}): Prom
       case 'update-bot': {
         const bot = state.bots.find(b => b.id === String(body.id ?? ''))
         if (bot === undefined) throw Object.assign(new Error('Unknown Bot'), { code: 'bot/not-found' })
-        const { changeEngine, ...patch } = body as Record<string, unknown>
+        const { changeEngine, persistent, ...patch } = body as Record<string, unknown>
+        if (persistent === false && state.persistentBotId === bot.id) {
+          throw Object.assign(new Error('Make another Bot persistent before clearing this one'), { code: 'bot/invalid' })
+        }
         const nextModel = typeof patch.model === 'string' ? patch.model : undefined
         if (nextModel !== undefined && isEngineSwitch(bot, nextModel) && changeEngine !== true) {
           throw Object.assign(new Error(`Changing what ${bot.name} runs on needs a confirmation in the Bot's settings`), { code: 'bot/invalid' })
         }
         demoUpdateBot(bot, patch, presetsOf(state))
+        if (persistent === true) state.persistentBotId = bot.id
         if (nextModel !== undefined) {
           delete bot.blocked
           if (changeEngine === true) {
@@ -371,6 +375,39 @@ const call = useMemo(() => async (endpoint: string, payload: unknown = {}): Prom
         }
         state.revision += 1; touch()
         return { ok: true }
+      }
+      case 'recycle-bot': {
+        const id = String(body.id ?? '')
+        const bot = state.bots.find(b => b.id === id)
+        if (bot === undefined) throw Object.assign(new Error('Unknown Bot'), { code: 'bot/not-found' })
+        if (state.persistentBotId === id) throw Object.assign(new Error('Make another Bot persistent before recycling this one.'), { code: 'bot/invalid' })
+        if (bot.private === true) throw Object.assign(new Error('Private Bots are excluded from recycling.'), { code: 'bot/invalid' })
+        const now = Date.now()
+        const purgeMs = (state.purgeDays ?? 30) * 86400e3
+        state.bots = state.bots.filter(b => b.id !== id)
+        state.recycleBin = [
+          { id: bot.id, name: bot.name, reason: 'manual', recycledAt: now, purgeAt: now + purgeMs, lastActivityAt: bot.lastActivityAt ?? now },
+          ...(state.recycleBin ?? []).filter(entry => entry.id !== id),
+        ]
+        state.revision += 1; touch()
+        return { recycled: true }
+      }
+      case 'restore-recycled-bot': {
+        const id = String(body.id ?? '')
+        const entry = (state.recycleBin ?? []).find(item => item.id === id)
+        if (entry === undefined) throw Object.assign(new Error('Unknown recycled Bot'), { code: 'bot/not-found' })
+        state.recycleBin = (state.recycleBin ?? []).filter(item => item.id !== id)
+        state.bots.push({ id: entry.id, name: entry.name, sessionId: `s-${entry.id}`, createdAt: entry.recycledAt, lastActivityAt: Date.now() })
+        state.revision += 1; touch()
+        return { restored: true, skippedRoomIds: [] }
+      }
+      case 'purge-recycled-bot': {
+        if (body.confirm !== true) throw Object.assign(new Error('Confirm permanent deletion of this recycled Bot'), { code: 'bot/invalid' })
+        const id = String(body.id ?? '')
+        if (!(state.recycleBin ?? []).some(item => item.id === id)) throw Object.assign(new Error('Unknown recycled Bot'), { code: 'bot/not-found' })
+        state.recycleBin = (state.recycleBin ?? []).filter(item => item.id !== id)
+        state.revision += 1; touch()
+        return { purged: true }
       }
       case 'create-bot': {
         const id = `b-${Math.random().toString(36).slice(2, 8)}`

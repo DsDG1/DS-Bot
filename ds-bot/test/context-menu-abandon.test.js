@@ -130,3 +130,49 @@ test('a Bot that is not private can be duplicated and made Main', () => {
   assert.ok(labels.includes('Duplicate'))
   assert.ok(labels.includes('Make Main Bot'))
 })
+
+test('ContextMenu shows Recycle Bot only for non-persistent open Bots and arms before firing', () => {
+  const recycled = []
+  let armed = null
+  const origUseState = react.useState
+  react.useState = (initial) => {
+    if (initial === null) return [armed, next => { armed = typeof next === 'function' ? next(armed) : next }]
+    return origUseState(initial)
+  }
+  try {
+    const actions = { closeMenu() {}, reportError() {}, setFlags() {}, markUnread() {}, recycleBot: id => recycled.push(id) }
+    const useWork = selector => selector({ waiting: {} })
+
+    const persistentLabels = menuitems(ContextMenu({
+      menu: { kind: 'bot', id: 'b', x: 10, y: 10 },
+      roster: { ...roster, persistentBotId: 'b' },
+      actions, useWork,
+    })).map(labelOf)
+    assert.equal(persistentLabels.includes('Recycle Bot'), false)
+
+    const privateEntry = { ...bot, private: true }
+    const privateLabels = menuitems(ContextMenu({
+      menu: { kind: 'bot', id: 'b', x: 10, y: 10 },
+      roster: { ...roster, bots: [privateEntry], byId: { b: privateEntry } },
+      actions, useWork,
+    })).map(labelOf)
+    assert.equal(privateLabels.includes('Recycle Bot'), false)
+
+    const firstPass = menuitems(ContextMenu({ menu: { kind: 'bot', id: 'b', x: 10, y: 10 }, roster, actions, useWork }))
+    const recycleBtn = firstPass.find(btn => labelOf(btn) === 'Recycle Bot')
+    assert.ok(recycleBtn)
+    recycleBtn.props.onClick({ detail: 2 })
+    assert.equal(armed, null)
+    recycleBtn.props.onClick({ detail: 1 })
+    assert.equal(armed, 'recycle')
+    assert.deepEqual(recycled, [])
+
+    const secondPass = menuitems(ContextMenu({ menu: { kind: 'bot', id: 'b', x: 10, y: 10 }, roster, actions, useWork }))
+    const confirmBtn = secondPass.find(btn => labelOf(btn) === 'Click again to recycle')
+    assert.ok(confirmBtn)
+    confirmBtn.props.onClick({ detail: 1 })
+    assert.deepEqual(recycled, ['b'])
+  } finally {
+    react.useState = origUseState
+  }
+})

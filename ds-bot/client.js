@@ -3476,7 +3476,11 @@ var init_zh = __esm({
       "Retention": "保留策略",
       "Persistent Bot": "持久 Bot",
       "The only Bot that never moves to the Recycle Bin automatically.": "唯一不会自动移入回收站的 Bot。",
+      "Recycle Bin": "回收站",
       "Recycle Bin · {count}": "回收站 · {count}",
+      "No recycled Bots.": "回收站为空。",
+      "Idle Bots move here after {idleDays} days and stay restorable for {purgeDays} days.": "空闲超过 {idleDays} 天的 Bot 会移入此处，并在 {purgeDays} 天内可随时恢复。",
+      "Click again to recycle": "再点一次移入回收站",
       "Click again to delete permanently. This cannot be undone.": "再点一次将永久删除，且无法撤销。",
       "Restore by {date}. Chats, memory and group memberships are kept.": "请于 {date} 前恢复。对话、记忆和群成员关系会保留。",
       "Delete forever?": "永久删除？",
@@ -8224,7 +8228,11 @@ var init_ja = __esm({
       "Retention": "保持ポリシー",
       "Persistent Bot": "永続 Bot",
       "The only Bot that never moves to the Recycle Bin automatically.": "自動的にごみ箱へ移動しない唯一の Bot です。",
+      "Recycle Bin": "ごみ箱",
       "Recycle Bin · {count}": "ごみ箱 · {count}",
+      "No recycled Bots.": "ごみ箱は空です。",
+      "Idle Bots move here after {idleDays} days and stay restorable for {purgeDays} days.": "{idleDays} 日間未使用の Bot がここに移動し、{purgeDays} 日間復元できます。",
+      "Click again to recycle": "もう一度クリックしてごみ箱へ移動",
       "Click again to delete permanently. This cannot be undone.": "もう一度クリックすると完全に削除されます。この操作は元に戻せません。",
       "Restore by {date}. Chats, memory and group memberships are kept.": "{date} までに復元できます。チャット、メモリ、グループメンバーシップは保持されます。",
       "Delete forever?": "完全に削除しますか？",
@@ -12941,7 +12949,11 @@ var init_ko = __esm({
       "Retention": "보존 정책",
       "Persistent Bot": "영구 Bot",
       "The only Bot that never moves to the Recycle Bin automatically.": "자동으로 휴지통에 이동하지 않는 유일한 Bot입니다.",
+      "Recycle Bin": "휴지통",
       "Recycle Bin · {count}": "휴지통 · {count}",
+      "No recycled Bots.": "휴지통이 비어 있습니다.",
+      "Idle Bots move here after {idleDays} days and stay restorable for {purgeDays} days.": "{idleDays}일 동안 사용하지 않은 Bot이 여기로 이동하며 {purgeDays}일 동안 복원할 수 있습니다.",
+      "Click again to recycle": "다시 클릭하여 휴지통으로 이동",
       "Click again to delete permanently. This cannot be undone.": "다시 클릭하면 영구 삭제되며 되돌릴 수 없습니다.",
       "Restore by {date}. Chats, memory and group memberships are kept.": "{date}까지 복원할 수 있습니다. 대화, 메모리 및 그룹 멤버십이 보관됩니다.",
       "Delete forever?": "영구 삭제할까요?",
@@ -17659,7 +17671,11 @@ var init_es = __esm({
       "Retention": "Política de conservación",
       "Persistent Bot": "Bot persistente",
       "The only Bot that never moves to the Recycle Bin automatically.": "El único Bot que nunca se mueve automáticamente a la papelera.",
+      "Recycle Bin": "Papelera",
       "Recycle Bin · {count}": "Papelera · {count}",
+      "No recycled Bots.": "No hay Bots en la papelera.",
+      "Idle Bots move here after {idleDays} days and stay restorable for {purgeDays} days.": "Los Bots inactivos se mueven aquí tras {idleDays} días y pueden restaurarse durante {purgeDays} días.",
+      "Click again to recycle": "Haz clic otra vez para mover a la papelera",
       "Click again to delete permanently. This cannot be undone.": "Haz clic otra vez para eliminarlo permanentemente. No se puede deshacer.",
       "Restore by {date}. Chats, memory and group memberships are kept.": "Restáuralo antes de {date}. Se conservan los chats, la memoria y las membresías de grupo.",
       "Delete forever?": "¿Eliminar para siempre?",
@@ -22333,7 +22349,11 @@ var init_fr = __esm({
       "Retention": "Politique de conservation",
       "Persistent Bot": "Bot persistant",
       "The only Bot that never moves to the Recycle Bin automatically.": "Le seul Bot qui n’est jamais déplacé automatiquement vers la corbeille.",
+      "Recycle Bin": "Corbeille",
       "Recycle Bin · {count}": "Corbeille · {count}",
+      "No recycled Bots.": "Aucun Bot dans la corbeille.",
+      "Idle Bots move here after {idleDays} days and stay restorable for {purgeDays} days.": "Les Bots inactifs sont déplacés ici après {idleDays} jours et restent restaurables pendant {purgeDays} jours.",
+      "Click again to recycle": "Cliquez à nouveau pour mettre à la corbeille",
       "Click again to delete permanently. This cannot be undone.": "Cliquez à nouveau pour supprimer définitivement. Action irréversible.",
       "Restore by {date}. Chats, memory and group memberships are kept.": "Restaurez-le avant le {date}. Les conversations, la mémoire et les appartenances aux groupes sont conservées.",
       "Delete forever?": "Supprimer définitivement ?",
@@ -27050,7 +27070,11 @@ var init_de = __esm({
       "Retention": "Aufbewahrungsrichtlinie",
       "Persistent Bot": "Persistenter Bot",
       "The only Bot that never moves to the Recycle Bin automatically.": "Der einzige Bot, der nie automatisch in den Papierkorb verschoben wird.",
+      "Recycle Bin": "Papierkorb",
       "Recycle Bin · {count}": "Papierkorb · {count}",
+      "No recycled Bots.": "Keine Bots im Papierkorb.",
+      "Idle Bots move here after {idleDays} days and stay restorable for {purgeDays} days.": "Inaktive Bots werden nach {idleDays} Tagen hierher verschoben und bleiben {purgeDays} Tage lang wiederherstellbar.",
+      "Click again to recycle": "Erneut klicken, um in den Papierkorb zu verschieben",
       "Click again to delete permanently. This cannot be undone.": "Klicke erneut, um ihn endgültig zu löschen. Das kann nicht rückgängig gemacht werden.",
       "Restore by {date}. Chats, memory and group memberships are kept.": "Stelle ihn bis {date} wieder her. Chats, Speicher und Gruppenmitgliedschaften bleiben erhalten.",
       "Delete forever?": "Endgültig löschen?",
@@ -95173,7 +95197,6 @@ function RecycleBinSection({ roster, actions, run: run2, Section: Section2, Row:
     const timer3 = setTimeout(() => setConfirming(null), 4e3);
     return () => clearTimeout(timer3);
   }, [confirming]);
-  if (entries3.length === 0) return null;
   const execute = (id, operation, action) => {
     if (readOnly || pending.current !== null) return;
     const next = { id, operation };
@@ -95195,47 +95218,58 @@ function RecycleBinSection({ roster, actions, run: run2, Section: Section2, Row:
   };
   return (0, import_react87.createElement)(
     Section2,
-    { title: t("Recycle Bin · {count}", { count: entries3.length }) },
-    entries3.map((entry) => {
-      const restoring = busy?.id === entry.id && busy.operation === "restore";
-      const purging = busy?.id === entry.id && busy.operation === "purge";
-      const warning = t("Click again to delete permanently. This cannot be undone.");
-      return (0, import_react87.createElement)(Row4, {
-        key: entry.id,
-        label: entry.name,
-        hint: (0, import_react87.createElement)("span", { role: "status" }, confirming === entry.id ? warning : t("Restore by {date}. Chats, memory and group memberships are kept.", {
-          date: new Date(entry.purgeAt).toLocaleDateString()
-        }))
-      }, (0, import_react87.createElement)(
+    {
+      title: entries3.length > 0 ? t("Recycle Bin · {count}", { count: entries3.length }) : t("Recycle Bin"),
+      settingId: "recycle-bin"
+    },
+    entries3.length === 0 ? (0, import_react87.createElement)(Row4, {
+      label: t("No recycled Bots."),
+      hint: t("Idle Bots move here after {idleDays} days and stay restorable for {purgeDays} days.", {
+        idleDays: roster?.idleDays ?? 3,
+        purgeDays: roster?.purgeDays ?? 30
+      })
+    }) : [
+      ...entries3.map((entry) => {
+        const restoring = busy?.id === entry.id && busy.operation === "restore";
+        const purging = busy?.id === entry.id && busy.operation === "purge";
+        const warning = t("Click again to delete permanently. This cannot be undone.");
+        return (0, import_react87.createElement)(Row4, {
+          key: entry.id,
+          label: entry.name,
+          hint: (0, import_react87.createElement)("span", { role: "status" }, confirming === entry.id ? warning : t("Restore by {date}. Chats, memory and group memberships are kept.", {
+            date: new Date(entry.purgeAt).toLocaleDateString()
+          }))
+        }, (0, import_react87.createElement)(
+          "div",
+          { className: "bt-set-actions" },
+          (0, import_react87.createElement)(ActionButton2, {
+            type: "button",
+            className: "bt-soft bt-soft-sm",
+            active: restoring,
+            busyLabel: t("Working…"),
+            disabled: readOnly || busy !== null,
+            onClick: (event) => {
+              if (event?.detail > 1) return;
+              execute(entry.id, "restore", () => actions.restoreRecycledBot(entry.id));
+            }
+          }, t("Restore")),
+          (0, import_react87.createElement)(ActionButton2, {
+            type: "button",
+            className: `bt-soft bt-soft-sm${confirming === entry.id || purging ? " bt-danger" : ""}`,
+            active: purging,
+            busyLabel: t("Working…"),
+            disabled: readOnly || busy !== null,
+            "aria-description": confirming === entry.id ? warning : void 0,
+            onClick: (event) => purge(entry, event)
+          }, confirming === entry.id ? t("Delete forever?") : t("Delete forever"))
+        ));
+      }),
+      (0, import_react87.createElement)(
         "div",
-        { className: "bt-set-actions" },
-        (0, import_react87.createElement)(ActionButton2, {
-          type: "button",
-          className: "bt-soft bt-soft-sm",
-          active: restoring,
-          busyLabel: t("Working…"),
-          disabled: readOnly || busy !== null,
-          onClick: (event) => {
-            if (event?.detail > 1) return;
-            execute(entry.id, "restore", () => actions.restoreRecycledBot(entry.id));
-          }
-        }, t("Restore")),
-        (0, import_react87.createElement)(ActionButton2, {
-          type: "button",
-          className: `bt-soft bt-soft-sm${confirming === entry.id || purging ? " bt-danger" : ""}`,
-          active: purging,
-          busyLabel: t("Working…"),
-          disabled: readOnly || busy !== null,
-          "aria-description": confirming === entry.id ? warning : void 0,
-          onClick: (event) => purge(entry, event)
-        }, confirming === entry.id ? t("Delete forever?") : t("Delete forever"))
-      ));
-    }),
-    (0, import_react87.createElement)(
-      "div",
-      { className: "bt-set-row" },
-      (0, import_react87.createElement)("span", { className: "bt-set-hint" }, t("After {days} days, recycled Bots are deleted permanently.", { days: roster?.purgeDays ?? 30 }))
-    )
+        { key: "retention-note", className: "bt-set-row" },
+        (0, import_react87.createElement)("span", { className: "bt-set-hint" }, t("After {days} days, recycled Bots are deleted permanently.", { days: roster?.purgeDays ?? 30 }))
+      )
+    ]
   );
 }
 
@@ -104303,6 +104337,7 @@ function Team({ roster, actions, onNavigate }) {
   const room2 = bots.length + 1 > TEAM_SLOTS;
   const shown = room2 ? bots.slice(0, TEAM_SLOTS - 2) : bots;
   const main = new Set(roster.mainBotIds ?? []);
+  const recycledCount = (roster.recycleBin ?? []).length;
   return (0, import_react102.createElement)(
     "section",
     { className: "bt-ov-section" },
@@ -104314,7 +104349,8 @@ function Team({ roster, actions, onNavigate }) {
         "button",
         { type: "button", className: "bt-ov-link", onClick: () => navigate("bots") },
         (0, import_react102.createElement)("span", null, t("Bots · {count}", { count: bots.length })),
-        (0, import_react102.createElement)("span", null, t("Group chats · {count}", { count: (roster.rooms ?? []).length }))
+        (0, import_react102.createElement)("span", null, t("Group chats · {count}", { count: (roster.rooms ?? []).length })),
+        recycledCount > 0 ? (0, import_react102.createElement)("span", null, t("Recycle Bin · {count}", { count: recycledCount })) : null
       )
     ),
     (0, import_react102.createElement)(
@@ -104554,8 +104590,10 @@ var SEARCH_ENTRIES = [
   { id: "svc-asr", label: "Speech recognition", group: "Models", section: "DeepSeek services", page: "deepseek-services", icon: "deepseek-services", settingId: "svc-asr", keywords: "asr speech recognition voice input dictation microphone stt 语音识别 语音输入 听写 麦克风 转文字" },
   { id: "svc-web-search", label: "DeepSeek Web Search", group: "Models", section: "DeepSeek services", page: "deepseek-services", icon: "deepseek-services", settingId: "svc-web-search", keywords: "deepseek web search api official 官方联网搜索 联网搜索" },
   // Team
-  { id: "bots", label: "Bots", group: "Team", page: "bots", icon: "bots", isPage: true, keywords: "main bot create private list 机器人 主bot 新建 隐私" },
+  { id: "bots", label: "Bots", group: "Team", page: "bots", icon: "bots", isPage: true, keywords: "main bot create private list retention persistent recycle bin 机器人 主bot 新建 隐私 保留策略 持久 回收站" },
   { id: "main-bots", label: "Main Bots", group: "Team", section: "Bots", page: "bots", icon: "bots", settingId: "main-bots", keywords: "main bot primary tile default bot 主 Bot 主磁贴 默认机器人" },
+  { id: "persistent-bot", label: "Persistent Bot", group: "Team", section: "Retention", page: "bots", icon: "bots", settingId: "persistent-bot", keywords: "persistent bot retention keep never recycle auto recycle 持久 Bot 保留策略 永久保留 自动回收 不回收" },
+  { id: "recycle-bin", label: "Recycle Bin", group: "Team", section: "Bots", page: "bots", icon: "bots", settingId: "recycle-bin", keywords: "recycle bin restore deleted idle bots purge retention 回收站 恢复 回收 自动回收 永久删除 保留策略" },
   { id: "new-bot", label: "New Bot", group: "Team", section: "Bots", page: "bots", target: "new", icon: "bots", keywords: "create add new bot 新建 Bot 创建机器人" },
   { id: "groups", label: "Group chats", group: "Team", page: "groups", icon: "groups", isPage: true, keywords: "room members admin group create 群聊 群组 成员 管理员" },
   { id: "schedules", label: "Scheduled tasks", group: "Team", page: "schedules", icon: "schedules", isPage: true, keywords: "cron timer automation schedule task 定时任务 计划任务 周期 自动执行" },
@@ -107205,10 +107243,11 @@ function BotsPage({ roster, actions, run: run2 }) {
     (0, import_react106.createElement)(MainBotsSection, { key: "main", roster, actions, run: run2 }),
     (0, import_react106.createElement)(
       SettingSection,
-      { key: "retention", title: t("Retention") },
+      { key: "retention", title: t("Retention"), settingId: "retention" },
       (0, import_react106.createElement)(SettingRow, {
         label: t("Persistent Bot"),
-        hint: t("The only Bot that never moves to the Recycle Bin automatically.")
+        hint: t("The only Bot that never moves to the Recycle Bin automatically."),
+        settingId: "persistent-bot"
       }, (0, import_react106.createElement)(SelectMenu, {
         "aria-label": t("Persistent Bot"),
         value: roster.persistentBotId ?? "",
@@ -119297,7 +119336,7 @@ function ContextMenu({ menu, roster, actions, useWork, useSessions, leaving = fa
   useEscape(() => actions.closeMenu(), !leaving, { priority: ESCAPE_PRIORITY.MENU });
   const ref = (0, import_react133.useRef)(null);
   const trigger = (0, import_react133.useRef)(typeof document === "undefined" ? null : document.activeElement);
-  const [armedDelete, setArmedDelete] = (0, import_react133.useState)(false);
+  const [armedAction, setArmedAction] = (0, import_react133.useState)(null);
   const [place, setPlace] = (0, import_react133.useState)({ left: menu.x, top: menu.y });
   const tick = useViewport();
   const isSpecial = menu.kind === "agent" || menu.kind === "agent-session" || menu.kind === "section" || menu.kind === "section-add";
@@ -119344,7 +119383,8 @@ function ContextMenu({ menu, roster, actions, useWork, useSessions, leaving = fa
   const mainCount = (roster.mainBotIds ?? []).length;
   const isPrivate = bot?.private === true;
   const isPersistent = bot !== void 0 && roster.persistentBotId === bot.id;
-  const deleteLabel = armedDelete ? t("Click again to delete") : room2 ? t("Delete group") : t("Delete");
+  const recycleLabel = armedAction === "recycle" ? t("Click again to recycle") : t("Recycle Bot");
+  const deleteLabel = armedAction === "delete" ? t("Click again to delete") : room2 ? t("Delete group") : t("Delete");
   const moveEntry = isTile ? null : sectionMoveEntry(entry, roster, actions);
   const hasSectionSubmenu = Boolean(moveEntry && !Array.isArray(moveEntry));
   const groups = [
@@ -119377,7 +119417,8 @@ function ContextMenu({ menu, roster, actions, useWork, useSessions, leaving = fa
     bot ? (waits?.waits ?? []).map((item) => [t("Give up waiting for {name}", { name: item.name ?? t("a Bot") }), SignOutIcon, () => actions.abandonWork(item.id)]) : [],
     [
       isMainBot2 ? null : [t("Hide from sidebar"), HideIcon, () => actions.setFlags(menu.id, { hidden: true })],
-      isMainBot2 || isPersistent ? null : [deleteLabel, TrashIcon, () => bot ? actions.deleteBot(bot.id) : actions.deleteRoom(menu.id), true, false, true]
+      bot && !isPersistent && !isPrivate && typeof actions.recycleBot === "function" ? [recycleLabel, ArchiveIcon, () => actions.recycleBot(bot.id), true, false, "recycle"] : null,
+      isMainBot2 || isPersistent ? null : [deleteLabel, TrashIcon, () => bot ? actions.deleteBot(bot.id) : actions.deleteRoom(menu.id), true, false, "delete"]
     ]
   ].map((group) => group.filter(Boolean)).filter((group) => group.length > 0);
   const mainMenu = (0, import_react133.createElement)(
@@ -119403,16 +119444,18 @@ function ContextMenu({ menu, roster, actions, useWork, useSessions, leaving = fa
           }, (0, import_react133.createElement)(FolderIcon), (0, import_react133.createElement)("span", { className: "bt-menu-label" }, item.label), (0, import_react133.createElement)("span", { className: "bt-menu-sub-chev" }, (0, import_react133.createElement)(sub2.open && sub2.place?.side === "left" ? ChevronLeftIcon : ChevronRightIcon)));
         }
         const [label, Icon, run2, danger, checked, confirm] = item;
+        const confirmKey = typeof confirm === "string" ? confirm : confirm ? "delete" : null;
         return (0, import_react133.createElement)("button", {
-          key: confirm ? "delete" : label,
+          key: confirmKey ?? label,
           type: "button",
           role: "menuitem",
           className: danger ? "bt-danger" : void 0,
-          "data-confirm": confirm && armedDelete ? "" : void 0,
+          "data-confirm": confirmKey !== null && armedAction === confirmKey ? "" : void 0,
           onMouseEnter: hasSectionSubmenu && sub2.open ? () => sub2.scheduleClose() : void 0,
-          onClick: () => {
-            if (confirm && !armedDelete) {
-              setArmedDelete(true);
+          onClick: (event) => {
+            if (confirmKey !== null && event?.detail > 1) return;
+            if (confirmKey !== null && armedAction !== confirmKey) {
+              setArmedAction(confirmKey);
               return;
             }
             sub2.closeNow(false);

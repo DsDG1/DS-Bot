@@ -159,11 +159,14 @@ function Segmented({ options, value, disabled, onPick }: { options: { id: string
   )
 }
 
-function DangerRow({ label, confirm, busy, disabled, onConfirm }: { label: string; confirm: string; busy?: boolean; disabled?: boolean; onConfirm: () => void }) {
+function DangerRow({ label, hint, confirm, detail, busy, disabled, onConfirm }: { label: string; hint?: string; confirm: string; detail?: string; busy?: boolean; disabled?: boolean; onConfirm: () => void }) {
   const { p } = useTheme()
   return (
-    <Pressable accessibilityRole="button" disabled={busy || disabled} accessibilityState={{ disabled: busy || disabled }} onPress={() => confirmDanger(confirm, label, onConfirm)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: p.hover }, disabled ? { opacity: 0.45 } : null]}>
-      <Text style={[typeScale.settingsRow, { color: p.danger, flex: 1 }]}>{label}</Text>
+    <Pressable accessibilityRole="button" disabled={busy || disabled} accessibilityState={{ disabled: busy || disabled }} onPress={() => confirmDanger(confirm, label, onConfirm, detail)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: p.hover }, disabled ? { opacity: 0.45 } : null]}>
+      <View style={{ flex: 1 }}>
+        <Text style={[typeScale.settingsRow, { color: p.danger }]}>{label}</Text>
+        {hint ? <Text style={[typeScale.small, { color: p.ink3, marginTop: 2 }]}>{hint}</Text> : null}
+      </View>
     </Pressable>
   )
 }
@@ -255,7 +258,9 @@ export function BotDetails({ route, navigation }: any) {
         </View>
         <View style={{ alignItems: 'center' }}>
           <Text style={[typeScale.rowName, { color: p.ink, marginTop: 10, fontSize: 18 }]}>{bot.name}</Text>
-          {bot.role ? <Text style={[typeScale.caption, { color: p.ink3, marginTop: 2 }]}>{bot.role}</Text> : null}
+          {[bot.role, team?.persistentBotId === bot.id ? t('Persistent Bot') : ''].filter(Boolean).length > 0
+            ? <Text style={[typeScale.caption, { color: p.ink3, marginTop: 2 }]}>{[bot.role, team?.persistentBotId === bot.id ? t('Persistent Bot') : ''].filter(Boolean).join(' · ')}</Text>
+            : null}
         </View>
         <View style={[styles.tabs, { backgroundColor: p.hover }]}>
           <View style={[styles.tab, { backgroundColor: p.card }]}><Text style={[typeScale.small, { color: p.ink, fontWeight: '500' }]}>{t('Details')}</Text></View>
@@ -466,13 +471,15 @@ function BotCapabilities({ bot, team, run }: { bot: Bot; team: TeamState | null;
 export function BotEdit({ route, navigation }: any) {
   const { p, dark } = useTheme()
   const { team } = useTeam()
-  const { run, error } = useWrite(navigation)
+  const { run, once, error, busy } = useWrite(navigation)
   const [photoError, setPhotoError] = useState('')
   const open = useOpenWhenListed(navigation)
   const bot = botOf(team, route.params?.botId ?? '')
   if (bot === undefined) return <Screen title=""><BackRow title="" onBack={() => navigation.goBack()} /></Screen>
-  const save = (patch: Record<string, unknown>) => void run('update-bot', { id: bot.id, ...patch })
+  const readOnly = Boolean(team?.readOnly)
+  const save = (patch: Record<string, unknown>) => { if (!readOnly) void run('update-bot', { id: bot.id, ...patch }) }
   const upload = async () => {
+    if (readOnly) return
     setPhotoError('')
     try {
       const image = await pickPhoto()
@@ -483,6 +490,9 @@ export function BotEdit({ route, navigation }: any) {
   const shape = look.shape
   const color = look.color
   const main = isMain(team, bot.id)
+  const isPersistent = team?.persistentBotId === bot.id
+  const idleDays = team?.idleDays ?? 3
+  const purgeDays = team?.purgeDays ?? 30
   return (
     <Screen title={bot.name}>
       <BackRow title={t('Settings')} onBack={() => navigation.goBack()} />
@@ -515,18 +525,45 @@ export function BotEdit({ route, navigation }: any) {
         </Section>
         <Section label={t('Privacy')}>
           <SwitchRow label={t('Private')} hint={t('Other Bots cannot read its folder, memory or chats, and you approve what it shares with them.')}
-            on={bot.private === true} onChange={next => save({ private: next })} />
+            on={bot.private === true} disabled={readOnly} onChange={next => save({ private: next })} />
+        </Section>
+        <Section label={t('Retention')}>
+          <SwitchRow
+            label={t('Persistent Bot')}
+            hint={isPersistent ? t('This Bot stays active and is never recycled automatically.') : t('Make this the one Bot that never recycles automatically.')}
+            on={isPersistent}
+            disabled={readOnly || isPersistent}
+            onChange={next => { if (next) save({ persistent: true }) }}
+          />
+          <SwitchRow
+            label={t('Automatic recycling')}
+            hint={isPersistent ? t('Persistent Bots never recycle.') : bot.private === true ? t('Private Bots are excluded from recycling.') : t('After {days} days without any chat, move this Bot to the Recycle Bin.', { days: idleDays })}
+            on={!isPersistent && bot.private !== true && bot.autoRecycle !== false}
+            disabled={readOnly || isPersistent || bot.private === true}
+            onChange={next => save({ autoRecycle: next })}
+          />
+          {isPersistent || bot.private === true || !canCallEndpoint('recycle-bot', Platform.OS) ? null : (
+            <DangerRow
+              label={t('Recycle Bot')}
+              hint={t('Archive its sessions and keep them restorable for {days} days.', { days: purgeDays })}
+              confirm={t('Recycle {name}?', { name: bot.name })}
+              detail={t('Archive its sessions and keep them restorable for {days} days.', { days: purgeDays })}
+              busy={busy}
+              disabled={readOnly}
+              onConfirm={() => void once('recycle-bot', { id: bot.id }, () => openChat(navigation))}
+            />
+          )}
         </Section>
         {bot.private === true ? null : (
           <Section label={t('Main Bot')}>
             <SwitchRow label={t('Main Bot')} hint={t('Can create and change Bots, and runs every group chat.')}
-              on={main} onChange={next => void run('set-main', { id: bot.id, main: next })} />
+              on={main} disabled={readOnly} onChange={next => void run('set-main', { id: bot.id, main: next })} />
           </Section>
         )}
         <BotCapabilities bot={bot} team={team} run={run} />
         <Section label={t('Bot')}>
-          {bot.private === true ? null : <Row label={t('Duplicate')} hint={t('A copy with the same job and model, and fresh memory.')} onPress={() => void run('duplicate-bot', { id: bot.id }, value => open({ kind: 'bot', id: (value as Bot).id }))} />}
-          <DangerRow label={t('Delete Bot')} confirm={t('Delete {name}?', { name: bot.name })} onConfirm={() => void run('delete-bot', { id: bot.id }, () => openChat(navigation))} />
+          {bot.private === true ? null : <Row label={t('Duplicate')} hint={t('A copy with the same job and model, and fresh memory.')} disabled={readOnly} onPress={() => void run('duplicate-bot', { id: bot.id }, value => open({ kind: 'bot', id: (value as Bot).id }))} />}
+          {main || isPersistent ? null : <DangerRow label={t('Delete Bot')} confirm={t('Delete {name}?', { name: bot.name })} busy={busy} disabled={readOnly} onConfirm={() => void once('delete-bot', { id: bot.id }, () => openChat(navigation))} />}
         </Section>
       </ScrollView>
     </Screen>

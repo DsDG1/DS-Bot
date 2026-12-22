@@ -81,3 +81,32 @@ test('the demo refuses an auto preset for a Bot or a group and keeps the revisio
   await render().call('update-room', { id: room.id, permission: 'workspace-write' })
   assert.equal((render().team as unknown as typeof team).rooms[0].permission, 'workspace-write')
 })
+
+test('the demo switches persistent Bot and cycles a Bot through recycle, restore and purge', async () => {
+  const view = () => render().team as unknown as {
+    persistentBotId?: string | null
+    bots: { id: string; name: string; autoRecycle?: boolean }[]
+    recycleBin?: { id: string; name: string; purgeAt: number }[]
+  }
+  assert.equal(view().persistentBotId, 'b-chief')
+  await assert.rejects(render().call('recycle-bot', { id: 'b-chief' }), /persistent/)
+
+  await render().call('update-bot', { id: 'b-writer', autoRecycle: false })
+  assert.equal(view().bots.find(b => b.id === 'b-writer')?.autoRecycle, false)
+
+  await render().call('recycle-bot', { id: 'b-writer' })
+  assert.equal(view().bots.some(b => b.id === 'b-writer'), false)
+  assert.equal(view().recycleBin?.some(entry => entry.id === 'b-writer'), true)
+
+  await render().call('restore-recycled-bot', { id: 'b-writer' })
+  assert.equal(view().bots.some(b => b.id === 'b-writer'), true)
+  assert.equal(view().recycleBin?.some(entry => entry.id === 'b-writer'), false)
+
+  await render().call('update-bot', { id: 'b-writer', persistent: true })
+  assert.equal(view().persistentBotId, 'b-writer')
+
+  await render().call('recycle-bot', { id: 'b-coder' })
+  await assert.rejects(render().call('purge-recycled-bot', { id: 'b-coder' }), /Confirm/)
+  await render().call('purge-recycled-bot', { id: 'b-coder', confirm: true })
+  assert.equal(view().recycleBin?.some(entry => entry.id === 'b-coder'), false)
+})

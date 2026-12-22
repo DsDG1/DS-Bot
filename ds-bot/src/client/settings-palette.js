@@ -91,8 +91,10 @@ export const SEARCH_ENTRIES = [
   { id: 'svc-web-search', label: 'DeepSeek Web Search', group: 'Models', section: 'DeepSeek services', page: 'deepseek-services', icon: 'deepseek-services', settingId: 'svc-web-search', keywords: 'deepseek web search api official 官方联网搜索 联网搜索' },
 
   // Team
-  { id: 'bots', label: 'Bots', group: 'Team', page: 'bots', icon: 'bots', isPage: true, keywords: 'main bot create private list 机器人 主bot 新建 隐私' },
+  { id: 'bots', label: 'Bots', group: 'Team', page: 'bots', icon: 'bots', isPage: true, keywords: 'main bot create private list retention persistent recycle bin 机器人 主bot 新建 隐私 保留策略 持久 回收站' },
   { id: 'main-bots', label: 'Main Bots', group: 'Team', section: 'Bots', page: 'bots', icon: 'bots', settingId: 'main-bots', keywords: 'main bot primary tile default bot 主 Bot 主磁贴 默认机器人' },
+  { id: 'persistent-bot', label: 'Persistent Bot', group: 'Team', section: 'Retention', page: 'bots', icon: 'bots', settingId: 'persistent-bot', keywords: 'persistent bot retention keep never recycle auto recycle 持久 Bot 保留策略 永久保留 自动回收 不回收' },
+  { id: 'recycle-bin', label: 'Recycle Bin', group: 'Team', section: 'Bots', page: 'bots', icon: 'bots', settingId: 'recycle-bin', keywords: 'recycle bin restore deleted idle bots purge retention 回收站 恢复 回收 自动回收 永久删除 保留策略' },
   { id: 'new-bot', label: 'New Bot', group: 'Team', section: 'Bots', page: 'bots', target: 'new', icon: 'bots', keywords: 'create add new bot 新建 Bot 创建机器人' },
   { id: 'groups', label: 'Group chats', group: 'Team', page: 'groups', icon: 'groups', isPage: true, keywords: 'room members admin group create 群聊 群组 成员 管理员' },
   { id: 'schedules', label: 'Scheduled tasks', group: 'Team', page: 'schedules', icon: 'schedules', isPage: true, keywords: 'cron timer automation schedule task 定时任务 计划任务 周期 自动执行' },

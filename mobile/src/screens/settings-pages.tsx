@@ -12,7 +12,8 @@ import { currentAppVersion } from '../team/app-version.ts'
 import { openMobileReleaseNotes } from '../team/release-notes.ts'
 import { ReleaseNotesModal } from '../ui/ReleaseNotesModal.tsx'
 import { t } from '../ui/i18n.ts'
-import { ChevronLeftIcon, ChevronRightIcon } from '../ui/icons.tsx'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from '../ui/icons.tsx'
+import { canCallEndpoint } from '../../../ds-bot/src/shared/browser-endpoints.js'
 import { radius, shadow, type as typeScale, useTheme } from '../ui/tokens.ts'
 
 function Screen({ children }: { children: React.ReactNode }) {
@@ -767,6 +768,125 @@ export function Updates({ navigation }: any) {
   )
 }
 
+export function Retention({ navigation }: any) {
+  const { p } = useTheme()
+  const { team, call, refresh } = useTeam()
+  const readOnly = Boolean(team?.readOnly)
+  const bots = Array.isArray(team?.bots) ? team.bots : []
+  const entries = Array.isArray(team?.recycleBin) ? team.recycleBin : []
+  const persistentBotId = team?.persistentBotId ?? null
+  const idleDays = team?.idleDays ?? 3
+  const purgeDays = team?.purgeDays ?? 30
+  const [busy, setBusy] = useState<{ id: string; op: 'persistent' | 'restore' | 'purge' } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const inflight = useRef(false)
+  const runOp = async (id: string, op: 'persistent' | 'restore' | 'purge', endpoint: string, body: Record<string, unknown>) => {
+    if (readOnly || inflight.current) return
+    inflight.current = true
+    setBusy({ id, op })
+    try {
+      await call(endpoint, body)
+      setError(null)
+      refresh?.()
+    } catch (failure) {
+      const code = (failure as { code?: string })?.code
+      if (code !== 'unlock/canceled') setError(t((failure as Error)?.message ?? String(failure)))
+    } finally {
+      inflight.current = false
+      setBusy(null)
+    }
+  }
+  const canRestore = canCallEndpoint('restore-recycled-bot', Platform.OS)
+  const canPurge = canCallEndpoint('purge-recycled-bot', Platform.OS)
+  return (
+    <Screen>
+      <Back title={t('Retention')} onBack={() => navigation.goBack()} />
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        {error ? <Text style={[typeScale.small, { color: p.danger, marginHorizontal: 18, marginTop: 10 }]}>{error}</Text> : null}
+        <Section label={t('Persistent Bot')}>
+          {bots.length === 0
+            ? <Row label={t('No Bots yet.')} />
+            : bots.map(bot => {
+                const selected = persistentBotId === bot.id
+                const saving = busy?.id === bot.id && busy.op === 'persistent'
+                return (
+                  <Row
+                    key={bot.id}
+                    label={bot.name}
+                    hint={selected ? t('This Bot stays active and is never recycled automatically.') : undefined}
+                    value={saving ? t('Working…') : undefined}
+                    end={selected ? <CheckIcon size={16} color={p.accent} /> : undefined}
+                    onPress={readOnly || selected || busy !== null ? undefined : () => void runOp(bot.id, 'persistent', 'update-bot', { id: bot.id, persistent: true })}
+                  />
+                )
+              })}
+          <View style={styles.noteRow}>
+            <Text style={[typeScale.small, { color: p.ink3 }]}>{t('The only Bot that never moves to the Recycle Bin automatically.')}</Text>
+          </View>
+        </Section>
+        <Section label={entries.length > 0 ? t('Recycle Bin · {count}', { count: entries.length }) : t('Recycle Bin')}>
+          {entries.length === 0 ? (
+            <Row
+              label={t('No recycled Bots.')}
+              hint={t('Idle Bots move here after {idleDays} days and stay restorable for {purgeDays} days.', { idleDays, purgeDays })}
+            />
+          ) : (
+            <>
+              {entries.map(entry => {
+                const restoring = busy?.id === entry.id && busy.op === 'restore'
+                const purging = busy?.id === entry.id && busy.op === 'purge'
+                const disabled = readOnly || busy !== null
+                return (
+                  <View key={entry.id} style={styles.binRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[typeScale.settingsRow, { color: p.ink }]}>{entry.name}</Text>
+                      <Text style={[typeScale.small, { color: p.ink3, marginTop: 2 }]}>
+                        {t('Restore by {date}. Chats, memory and group memberships are kept.', { date: new Date(entry.purgeAt).toLocaleDateString() })}
+                      </Text>
+                    </View>
+                    <View style={styles.binActions}>
+                      {canRestore ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={disabled}
+                          accessibilityState={{ disabled }}
+                          onPress={() => void runOp(entry.id, 'restore', 'restore-recycled-bot', { id: entry.id })}
+                          style={({ pressed }) => [styles.binBtn, { backgroundColor: p.hover, opacity: disabled && !restoring ? 0.45 : pressed ? 0.75 : 1 }]}
+                        >
+                          <Text style={[typeScale.small, { color: p.ink, fontWeight: '600' }]}>{restoring ? t('Working…') : t('Restore')}</Text>
+                        </Pressable>
+                      ) : null}
+                      {canPurge ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={disabled}
+                          accessibilityState={{ disabled }}
+                          onPress={() => confirmDanger(
+                            t('Delete {name}?', { name: entry.name }),
+                            t('Delete forever'),
+                            () => void runOp(entry.id, 'purge', 'purge-recycled-bot', { id: entry.id, confirm: true }),
+                            t('After {days} days, recycled Bots are deleted permanently.', { days: purgeDays }),
+                          )}
+                          style={({ pressed }) => [styles.binBtn, { backgroundColor: p.hover, opacity: disabled && !purging ? 0.45 : pressed ? 0.75 : 1 }]}
+                        >
+                          <Text style={[typeScale.small, { color: p.danger, fontWeight: '600' }]}>{purging ? t('Working…') : t('Delete forever')}</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  </View>
+                )
+              })}
+              <View style={styles.noteRow}>
+                <Text style={[typeScale.small, { color: p.ink3 }]}>{t('After {days} days, recycled Bots are deleted permanently.', { days: purgeDays })}</Text>
+              </View>
+            </>
+          )}
+        </Section>
+      </ScrollView>
+    </Screen>
+  )
+}
+
 export function About({ navigation }: any) {
   const { call, computer } = useTeam()
   const appUpdate = useAppUpdate()
@@ -811,6 +931,10 @@ const styles = StyleSheet.create({
   card: { marginHorizontal: 14, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', ...shadow(1) },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, minHeight: 50, gap: 10 },
+  noteRow: { paddingHorizontal: 16, paddingVertical: 10 },
+  binRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
+  binActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  binBtn: { borderRadius: 10, paddingHorizontal: 14, minHeight: 44, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
   smallBtn: { borderRadius: 10, paddingHorizontal: 12, minHeight: 36, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
   segRow: { flexDirection: 'row', borderWidth: 1, borderRadius: radius.pill, overflow: 'hidden' },
   seg: { flex: 1, minHeight: 38, paddingVertical: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },

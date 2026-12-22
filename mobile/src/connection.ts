@@ -44,6 +44,8 @@ export interface Bot {
   workDir?: string
   main?: boolean
   private?: boolean
+  autoRecycle?: boolean
+  lastActivityAt?: number
   instructions?: string
   sessionId?: string
   parts?: string[]
@@ -168,6 +170,16 @@ export interface CapabilityItem {
 // The team's DSH Agent (agents.js): plain DSH Sessions, newest last, not a Bot.
 export interface Agent { id: string; name?: string; sessions: string[]; createdAt?: number }
 
+export interface RecycledBot {
+  id: string
+  name: string
+  reason?: 'manual' | 'idle'
+  recycledAt: number
+  purgeAt: number
+  lastActivityAt?: number
+  rooms?: { id: string; name: string }[]
+}
+
 export interface TeamState {
   revision: number
   unchanged?: boolean
@@ -178,6 +190,10 @@ export interface TeamState {
   agents?: Agent[]
   mainBotId?: string | null
   mainBotIds?: string[]
+  persistentBotId?: string | null
+  idleDays?: number
+  purgeDays?: number
+  recycleBin?: RecycledBot[]
   models?: { ref: string; id?: string; name: string; provider?: string; providerName?: string; needsKey?: boolean; reasoning?: { efforts?: { id: string; name: string }[]; defaultEffort?: string } }[]
   defaultModel?: string
   permissions?: { options?: { value: string; name: string }[]; defaultPreset?: string } | null

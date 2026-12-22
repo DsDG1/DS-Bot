@@ -477,10 +477,11 @@ function BotsPage({ roster, actions, run }) {
   const newBotBtn = h('button', { type: 'button', className: 'bt-soft bt-soft-sm bt-with-icon', 'data-tour': 'new-bot', disabled: readOnly, onClick: () => actions.openSettings('bots', 'new') }, h(PlusIcon), t('New Bot'))
   return [
     h(MainBotsSection, { key: 'main', roster, actions, run }),
-    h(SetSection, { key: 'retention', title: t('Retention') },
+    h(SetSection, { key: 'retention', title: t('Retention'), settingId: 'retention' },
       h(SetRow, {
         label: t('Persistent Bot'),
         hint: t('The only Bot that never moves to the Recycle Bin automatically.'),
+        settingId: 'persistent-bot',
       }, h(SelectMenu, {
         'aria-label': t('Persistent Bot'),
         value: roster.persistentBotId ?? '',

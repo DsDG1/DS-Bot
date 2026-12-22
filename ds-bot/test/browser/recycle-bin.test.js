@@ -142,7 +142,8 @@ test('Recycle Bin stays usable in a real browser', async (t) => {
         assert.equal(await target.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `${operation} busy label was clipped`)
         assert.deepEqual(await page.evaluate(() => window.__calls), [[operation, 'bot-1']])
         await page.evaluate(() => window.__finishOperation())
-        await page.getByRole('heading', { name: 'Recycle Bin · 1' }).waitFor({ state: 'hidden' })
+        await page.getByRole('heading', { name: 'Recycle Bin', exact: true }).waitFor()
+        await page.getByText('No recycled Bots.').waitFor()
       } finally { await page.close() }
     }
   })

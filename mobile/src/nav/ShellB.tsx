@@ -27,7 +27,7 @@ import { NotificationsSettings } from '../screens/NotificationsSettings.tsx'
 import { Settings } from '../screens/Settings.tsx'
 import { TeamList, type ChatTarget } from '../screens/TeamList.tsx'
 import { BotDetails, BotEdit, NewBot, NewGroup, GroupDetails, GroupSettings, Memory, Schedules, Folder, Usage, Computers, Secrets } from '../screens/manage.tsx'
-import { Providers, Connectors, Capabilities, TeamUsage, Location, Updates, About } from '../screens/settings-pages.tsx'
+import { Providers, Connectors, Capabilities, TeamUsage, Location, Retention, Updates, About } from '../screens/settings-pages.tsx'
 import { Side } from '../screens/side.tsx'
 import { BotBrowser } from '../screens/manage.tsx'
 import type { Agent, Bot, Room } from '../connection.ts'
@@ -382,6 +382,7 @@ function SettingsSheet() {
         <SettingsStack.Screen name="AppUpdate" component={AppUpdate} />
         <SettingsStack.Screen name="Computers" component={Computers} />
         <SettingsStack.Screen name="Secrets" component={Secrets} />
+        <SettingsStack.Screen name="Retention" component={Retention} />
         <SettingsStack.Screen name="Providers" component={Providers} />
         <SettingsStack.Screen name="Connectors" component={Connectors} />
         <SettingsStack.Screen name="Capabilities" component={Capabilities} />

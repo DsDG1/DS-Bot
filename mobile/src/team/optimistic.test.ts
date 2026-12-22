@@ -26,6 +26,15 @@ test('update-bot shallow-merges the patch into that bot', () => {
   assert.equal(team.bots[0].color, '#111111')
 })
 
+test('update-bot updates persistentBotId and autoRecycle without leaking persistent onto the bot', () => {
+  const promoted = optimistic({ ...team, persistentBotId: 'b1' }, 'update-bot', { id: 'b2', persistent: true })!
+  assert.equal(promoted.persistentBotId, 'b2')
+  assert.equal('persistent' in promoted.bots[1], false)
+
+  const exempt = optimistic(promoted, 'update-bot', { id: 'b1', autoRecycle: false })!
+  assert.equal(exempt.bots[0].autoRecycle, false)
+})
+
 test('update-bot clears effort on null and workDir on empty', () => {
   const next = optimistic(team, 'update-bot', { id: 'b1', effort: null, workDir: '' })!
   assert.equal('effort' in next.bots[0], false)

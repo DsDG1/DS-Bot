@@ -13,7 +13,7 @@ export function optimistic(team: TeamState | null, endpoint: string, payload: Re
     case 'update-bot': {
       const index = team.bots.findIndex(bot => bot.id === payload.id)
       if (index === -1) return team
-      const { id: _id, changeEngine, ...patch } = payload
+      const { id: _id, changeEngine, persistent, ...patch } = payload
       const prev = team.bots[index]
       const bot: Bot = { ...prev, ...patch }
       // The computer reads `null`/`''` as "clear"; the state omits the key.
@@ -30,7 +30,8 @@ export function optimistic(team: TeamState | null, endpoint: string, payload: Re
       }
       const bots = [...team.bots]
       bots[index] = bot
-      return { ...team, bots }
+      const nextPersistent = persistent === true ? bot.id : team.persistentBotId
+      return { ...team, bots, ...(nextPersistent !== undefined ? { persistentBotId: nextPersistent } : {}) }
     }
     case 'set-main': {
       const id = String(payload.id ?? '')

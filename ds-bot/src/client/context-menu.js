@@ -3,7 +3,7 @@ import { isMuted, toggleMuted } from './notifications.js'
 import { inkFill } from './inks.js'
 import { isMainOf } from './sources.js'
 import { HEADER, currentPart, stripHeader } from './text.js'
-import { GearIcon, PinIcon, UnreadIcon, PencilIcon, StarLineIcon, CopyIcon, HideIcon, TrashIcon, DuplicateIcon, FolderIcon, PlusIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, ChevronDownIcon, PeopleIcon, SignOutIcon } from './icons.js'
+import { ArchiveIcon, GearIcon, PinIcon, UnreadIcon, PencilIcon, StarLineIcon, CopyIcon, HideIcon, TrashIcon, DuplicateIcon, FolderIcon, PlusIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, ChevronDownIcon, PeopleIcon, SignOutIcon } from './icons.js'
 import { BotMark, RoomAvatar } from './mark.js'
 import { ESCAPE_PRIORITY, useEscape } from './overlay-hooks.js'
 import { stepMenuFocus, useViewport, viewBottom } from './motion.js'
@@ -236,7 +236,7 @@ export function ContextMenu({ menu, roster, actions, useWork, useSessions, leavi
   useEscape(() => actions.closeMenu(), !leaving, { priority: ESCAPE_PRIORITY.MENU })
   const ref = useRef(null)
   const trigger = useRef(typeof document === 'undefined' ? null : document.activeElement)
-  const [armedDelete, setArmedDelete] = useState(false)
+  const [armedAction, setArmedAction] = useState(null)
   const [place, setPlace] = useState({ left: menu.x, top: menu.y })
   const tick = useViewport()
   const isSpecial = menu.kind === 'agent' || menu.kind === 'agent-session' || menu.kind === 'section' || menu.kind === 'section-add'
@@ -276,7 +276,8 @@ export function ContextMenu({ menu, roster, actions, useWork, useSessions, leavi
   const mainCount = (roster.mainBotIds ?? []).length
   const isPrivate = bot?.private === true
   const isPersistent = bot !== undefined && roster.persistentBotId === bot.id
-  const deleteLabel = armedDelete
+  const recycleLabel = armedAction === 'recycle' ? t('Click again to recycle') : t('Recycle Bot')
+  const deleteLabel = armedAction === 'delete'
     ? t('Click again to delete')
     : (room ? t('Delete group') : t('Delete'))
   const moveEntry = isTile ? null : sectionMoveEntry(entry, roster, actions)
@@ -308,7 +309,8 @@ export function ContextMenu({ menu, roster, actions, useWork, useSessions, leavi
     bot ? (waits?.waits ?? []).map(item => [t('Give up waiting for {name}', { name: item.name ?? t('a Bot') }), SignOutIcon, () => actions.abandonWork(item.id)]) : [],
     [
       isMainBot ? null : [t('Hide from sidebar'), HideIcon, () => actions.setFlags(menu.id, { hidden: true })],
-      isMainBot || isPersistent ? null : [deleteLabel, TrashIcon, () => (bot ? actions.deleteBot(bot.id) : actions.deleteRoom(menu.id)), true, false, true],
+      bot && !isPersistent && !isPrivate && typeof actions.recycleBot === 'function' ? [recycleLabel, ArchiveIcon, () => actions.recycleBot(bot.id), true, false, 'recycle'] : null,
+      isMainBot || isPersistent ? null : [deleteLabel, TrashIcon, () => (bot ? actions.deleteBot(bot.id) : actions.deleteRoom(menu.id)), true, false, 'delete'],
     ],
   ].map(group => group.filter(Boolean)).filter(group => group.length > 0)
   const mainMenu = h('div', { ref, className: 'bt-menu', role: 'menu', 'aria-label': t('{name} actions', { name: bot?.name ?? room.name }), style: place, 'data-leaving': leaving || undefined },
@@ -330,12 +332,14 @@ export function ContextMenu({ menu, roster, actions, useWork, useSessions, leavi
           }, h(FolderIcon), h('span', { className: 'bt-menu-label' }, item.label), h('span', { className: 'bt-menu-sub-chev' }, h(sub.open && sub.place?.side === 'left' ? ChevronLeftIcon : ChevronRightIcon)))
         }
         const [label, Icon, run, danger, checked, confirm] = item
+        const confirmKey = typeof confirm === 'string' ? confirm : (confirm ? 'delete' : null)
         return h('button', {
-          key: confirm ? 'delete' : label, type: 'button', role: 'menuitem', className: danger ? 'bt-danger' : undefined,
-          'data-confirm': confirm && armedDelete ? '' : undefined,
+          key: confirmKey ?? label, type: 'button', role: 'menuitem', className: danger ? 'bt-danger' : undefined,
+          'data-confirm': confirmKey !== null && armedAction === confirmKey ? '' : undefined,
           onMouseEnter: hasSectionSubmenu && sub.open ? () => sub.scheduleClose() : undefined,
-          onClick: () => {
-            if (confirm && !armedDelete) { setArmedDelete(true); return }
+          onClick: (event) => {
+            if (confirmKey !== null && event?.detail > 1) return
+            if (confirmKey !== null && armedAction !== confirmKey) { setArmedAction(confirmKey); return }
             sub.closeNow(false)
             actions.closeMenu()
             void Promise.resolve(run()).catch(error => actions.reportError(error, 'menu'))

@@ -113,12 +113,14 @@ function Team({ roster, actions, onNavigate }) {
   const room = bots.length + 1 > TEAM_SLOTS
   const shown = room ? bots.slice(0, TEAM_SLOTS - 2) : bots
   const main = new Set(roster.mainBotIds ?? [])
+  const recycledCount = (roster.recycleBin ?? []).length
   return h('section', { className: 'bt-ov-section' },
     h('div', { className: 'bt-ov-head' },
       h('h3', null, t('Team')),
       h('button', { type: 'button', className: 'bt-ov-link', onClick: () => navigate('bots') },
         h('span', null, t('Bots · {count}', { count: bots.length })),
-        h('span', null, t('Group chats · {count}', { count: (roster.rooms ?? []).length })))),
+        h('span', null, t('Group chats · {count}', { count: (roster.rooms ?? []).length })),
+        recycledCount > 0 ? h('span', null, t('Recycle Bin · {count}', { count: recycledCount })) : null)),
     h('div', { className: 'bt-ov-team' },
       shown.map(bot => h('button', { key: bot.id, type: 'button', className: 'bt-ov-bot', onClick: () => navigate('bots', bot.id) },
         h('span', { className: 'bt-ov-face' },

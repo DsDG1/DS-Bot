@@ -125,6 +125,10 @@ export function demoData(): DemoData {
     defaultModel: 'deepseek-official/deepseek-v4.1',
     mainBotId: 'b-chief',
     mainBotIds: ['b-chief'],
+    persistentBotId: 'b-chief',
+    idleDays: 3,
+    purgeDays: 30,
+    recycleBin: [],
     views: {
       's-chief': {
         id: 'v-1', callId: 'vc-1', title: 'Release readiness',

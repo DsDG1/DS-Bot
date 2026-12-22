@@ -17,7 +17,7 @@ import { SettingsChoice as Choice, SettingsRow as Row, SettingsSection as Sectio
 
 export function Settings({ navigation }: { navigation?: any }) {
   const { p } = useTheme()
-  const { computer, authError } = useTeam()
+  const { team, computer, authError } = useTeam()
   const appUpdate = useAppUpdate()
   const [prefs, setPrefs] = useState<Record<string, string>>({})
   const [cloudSession, setCloudSession] = useState<StoredCloudSession | null>(null)
@@ -86,6 +86,11 @@ export function Settings({ navigation }: { navigation?: any }) {
   const accountSummary = cloudSession
     ? (cloudSession.user?.displayName || cloudSession.user?.email || t('Signed in'))
     : (authError ? t('Sign in required') : t('Sign in'))
+  const recycleCount = team?.recycleBin?.length ?? 0
+  const persistentBot = team?.bots?.find(b => b.id === team.persistentBotId)
+  const retentionSummary = recycleCount > 0
+    ? t('Recycle Bin · {count}', { count: recycleCount })
+    : (persistentBot?.name ?? '')
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
       <Section label={t('Phone')}>
@@ -128,6 +133,7 @@ export function Settings({ navigation }: { navigation?: any }) {
       </Section>
       {/* The desktop settings pages, in the desktop's order. */}
       <Section label={t('Team')}>
+        <Row label={t('Retention')} value={retentionSummary} onPress={() => navigation?.navigate('Retention')} />
         <Row label={t('Models')} onPress={() => navigation?.navigate('Providers')} />
         <Row label={t('Connectors')} onPress={() => navigation?.navigate('Connectors')} />
         <Row label={t('Capabilities')} onPress={() => navigation?.navigate('Capabilities')} />

@@ -89,8 +89,14 @@ function mount(entries, actions = {}, readOnly = false) {
   return { render, restored, purged, nodes: () => walk(render()), buttons: () => walk(render()).filter(node => node.type === 'button') }
 }
 
-test('the recycle bin is absent when empty and pads its retention note', () => {
-  assert.equal(mount([]).render(), null)
+test('the recycle bin shows an empty state when empty and pads its retention note when populated', () => {
+  const empty = mount([]).nodes()
+  assert.equal(empty.find(node => node.type === 'Section').props.title, 'Recycle Bin')
+  assert.equal(empty.find(node => node.type === 'Section').props.settingId, 'recycle-bin')
+  const emptyRow = empty.find(node => node.type === 'Row')
+  assert.equal(emptyRow.props.label, 'No recycled Bots.')
+  assert.match(emptyRow.props.hint, /3 days.*30 days/)
+
   const view = mount([entry])
   const nodes = view.nodes()
   assert.equal(nodes.find(node => node.type === 'Section').props.title, 'Recycle Bin · 1')

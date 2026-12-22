@@ -113,7 +113,8 @@ docker compose up -d
 - `roster.js` 接线 `ensurePersistent`、`noteBotActivity` / `noteRoomActivity` / `noteSessionActivity`、`recycleBot`、`restoreBot`、`purgeRecycledBot`、`retentionView` 和 `sweepRecycleBin`。`deleteBot` 新增可选参数 `{ allowMain, allowPersistent }`，普通用户删除仍默认拒绝持久 Bot。
 - `updateBot` 接受用户专属的 `persistent` / `autoRecycle` 校验；`turns.js`、`delivery.js`、`groups.js` 和 `channel.js` 上报活动。
 - `channel.js` 新增 `bot-retention` 路由域：`recycle-bot`、`restore-recycled-bot`、`purge-recycled-bot`。永久删除路由必须附带 `confirm: true`。三个端点还必须在 `shared/remote-endpoints.js` 分类，并在 `shared/browser-endpoints.js` 与现有 Bot 删除操作保持一致的浏览器白名单策略。
-- 客户端在既有的 `src/client/kept-private.js` 中导出 `RecycleBinSection`，与 `KeptPrivateSection` 复用已经审查的桌面 lazy 导入；并通过 `sources.js`、`team-core/actions.js`、`settings.js`、`bot-settings.js`、`context-menu.js` 和 `details-drawer.js` 接线。桌面端必须同时更新 `app/ui/src/settings-pages-lazy.js` 的 lazy export，不能为新增 Settings 组件随意扩充跨包 import 白名单。
+- 客户端在既有的 `src/client/kept-private.js` 中导出 `RecycleBinSection`，与 `KeptPrivateSection` 复用已经审查的桌面 lazy 导入；回收站为空时也保持可见并展示当前保留策略说明。此外通过 `sources.js`、`team-core/actions.js`、`settings.js`、`settings-palette.js`、`settings-overview.js`、`bot-settings.js`、`context-menu.js`（支持侧边栏右键二次确认回收）和 `details-drawer.js` 接线。桌面端必须同时更新 `app/ui/src/settings-pages-lazy.js` 的 lazy export，不能为新增 Settings 组件随意扩充跨包 import 白名单。
+- 手机端与浏览器远程访问（`mobile/`）：`src/connection.ts`、`src/team/optimistic.ts`、`src/team/demo.ts`、`src/screens/manage.tsx`（Bot 详情持久标签、Bot 编辑页「保留策略」卡片：持久 Bot / 自动回收 / 回收 Bot）、`src/screens/Settings.tsx`、`src/screens/settings-pages.tsx`（`Retention` 页面：切换持久 Bot、查看回收站并恢复或永久删除）和 `src/nav/ShellB.tsx` 已完整接入。
 - `src/host/rt-types.d.ts` 由 `node scripts/rt-contract.mjs --write-types` 生成，不要手工单独修改。`client.js`、`link.js` 等构建产物也必须随源码一起提交。
 
 上游同步后重点确认上述函数签名、rt 方法、路由域名及 `deleteBot` / `updateBot` 参数仍一致；尤其不要丢失回收提交后的会话重新归档、重复回收保护和永久删除失败回滚。
