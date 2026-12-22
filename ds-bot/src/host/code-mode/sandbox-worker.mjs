@@ -1019,7 +1019,25 @@ function runEvaluation(quickjs, frame, onDone) {
     return false
   }
 
-  function fromGuestHandle(handle, ancestors = []) {
+  const MAX_SERIALIZE_DEPTH = 64
+  const MAX_SERIALIZE_NODES = 50_000
+  const MAX_SERIALIZE_ARRAY_LEN = 100_000
+  const MAX_TOJSON_DEPTH = 8
+  const toolPathByName = new Map()
+  for (const b of Array.isArray(frame.bindings) ? frame.bindings : []) {
+    if (b && typeof b.toolName === 'string' && Array.isArray(b.path) && !toolPathByName.has(b.toolName)) {
+      toolPathByName.set(b.toolName, b.path.map(String))
+    }
+  }
+
+  function fromGuestHandle(handle, ancestors = [], budget = { nodes: 0 }, toJsonDepth = 0) {
+    if (ancestors.length > MAX_SERIALIZE_DEPTH) {
+      throw new RangeError(`Value nesting exceeds maximum depth (${MAX_SERIALIZE_DEPTH})`)
+    }
+    budget.nodes += 1
+    if (budget.nodes > MAX_SERIALIZE_NODES) {
+      throw new RangeError(`Value exceeds maximum serialized node count (${MAX_SERIALIZE_NODES})`)
+    }
     const t = ctx.typeof(handle)
     if (t === 'undefined' || t === 'function' || t === 'symbol') return undefined
     if (t === 'boolean') return ctx.dump(handle) === true
@@ -1043,6 +1061,10 @@ function runEvaluation(quickjs, frame, onDone) {
       const toJsonProp = ctx.getProp(handle, 'toJSON')
       const hasToJson = ctx.typeof(toJsonProp) === 'function'
       if (hasToJson) {
+        if (toJsonDepth >= MAX_TOJSON_DEPTH) {
+          toJsonProp.dispose()
+          throw new RangeError(`toJSON() recursion exceeds maximum depth (${MAX_TOJSON_DEPTH})`)
+        }
         const convertedRes = ctx.callFunction(toJsonProp, handle)
         toJsonProp.dispose()
         if (convertedRes.error) {
@@ -1053,7 +1075,7 @@ function runEvaluation(quickjs, frame, onDone) {
         const converted = convertedRes.value
         try {
           if (!isSameHandle(converted, handle)) {
-            return fromGuestHandle(converted, ancestors)
+            return fromGuestHandle(converted, ancestors, budget, toJsonDepth + 1)
           }
         } finally {
           converted.dispose()
@@ -1084,11 +1106,14 @@ function runEvaluation(quickjs, frame, onDone) {
         } finally {
           lenH.dispose()
         }
+        if (!Number.isFinite(len) || len < 0 || len > MAX_SERIALIZE_ARRAY_LEN) {
+          throw new RangeError(`Array length (${len}) exceeds maximum serializable length (${MAX_SERIALIZE_ARRAY_LEN})`)
+        }
         const out = []
         for (let i = 0; i < len; i++) {
           const itemH = ctx.getProp(handle, i)
           try {
-            const val = fromGuestHandle(itemH, ancestors)
+            const val = fromGuestHandle(itemH, ancestors, budget, toJsonDepth)
             out.push(val === undefined ? null : val)
           } finally {
             itemH.dispose()
@@ -1112,7 +1137,7 @@ function runEvaluation(quickjs, frame, onDone) {
           const k = ctx.getString(keyHandles[i])
           const valH = ctx.getProp(handle, k)
           try {
-            const val = fromGuestHandle(valH, ancestors)
+            const val = fromGuestHandle(valH, ancestors, budget, toJsonDepth)
             if (val !== undefined) {
               Object.defineProperty(out, k, {
                 value: val,
@@ -1303,10 +1328,10 @@ function runEvaluation(quickjs, frame, onDone) {
     const valH = state.value
     let returnValue
     try {
-      returnValue = fromGuestHandle(valH)
+      returnValue = withStepCpuBudget(() => fromGuestHandle(valH))
     } catch (err) {
       valH.dispose()
-      finishWithHostError('program', err.message || String(err))
+      finishWithHostError(cpuTimedOut ? 'interrupted' : 'program', cpuTimedOut ? `Script CPU step limit exceeded (${stepCpuMs} ms)` : (err.message || String(err)))
       return
     }
     valH.dispose()
@@ -1375,14 +1400,14 @@ function runEvaluation(quickjs, frame, onDone) {
   // Build bridge object and initialize guest globals via bootstrap function.
   const bridgeObj = ctx.newObject()
 
-  const callToolFn = ctx.newFunction('callTool', (toolNameH, pathH, labelH, inputH, stackH) => {
+  const callToolFn = ctx.newFunction('callTool', (toolNameH, _pathH, labelH, inputH, stackH) => {
     if (ended || exited) return ctx.undefined
     if (inFlightCount >= maxInflightCalls) {
       return makeBridgeErrorHandle(ctx, 'RangeError', `Too many concurrent tool calls (limit: ${maxInflightCalls})`)
     }
 
     const toolName = ctx.getString(toolNameH)
-    const path = fromGuestHandle(pathH)
+    const path = toolPathByName.get(toolName) ?? [toolName]
     const label = ctx.getString(labelH)
     const callSiteStack = stackH && ctx.typeof(stackH) === 'string' ? ctx.getString(stackH) : ''
 

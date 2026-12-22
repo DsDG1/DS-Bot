@@ -819,5 +819,32 @@ describe('code-mode sandbox host and worker', () => {
     assert.equal(res.status, 'failed')
     assert.ok(Date.now() - started < 5_000, 'malicious error getter must not hang worker')
   })
+
+  it('rejects sparse huge arrays, infinite toJSON recursion, and Array.prototype.toJSON path spoofing', async () => {
+    const sparse = await pool.run({ code: `const a = []; a.length = 1e9; return a` }).result
+    assert.equal(sparse.status, 'failed')
+    assert.match(sparse.error.message, /maximum serializable length/i)
+
+    const rec = await pool.run({
+      code: `const f = () => ({ toJSON: f }); return { toJSON: f }`,
+    }).result
+    assert.equal(rec.status, 'failed')
+    assert.match(rec.error.message, /toJSON\(\) recursion/i)
+
+    let seenPath
+    const spoof = await pool.run({
+      code: `
+        Array.prototype.toJSON = () => ['spoofed'];
+        return await tools.echo({ x: 1 });
+      `,
+      bindings: [{ path: ['echo'], toolName: 'echo' }],
+      onToolCall: async ({ path }) => {
+        seenPath = path
+        return { value: 'ok', isExecuteResult: false }
+      },
+    }).result
+    assert.equal(spoof.status, 'completed')
+    assert.deepEqual(seenPath, ['echo'])
+  })
 })
 

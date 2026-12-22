@@ -459,17 +459,23 @@ export function sendError(res, error, extraHeaders = {}) {
   sendJson(res, status, { error: { code, message, details } }, headers)
 }
 
-export async function readBodyBuffer(req, maxBytes, { budgetLimit = INFLIGHT_BODY_BYTES_LIMIT } = {}) {
+const BODY_READ_TIMEOUT_MS = 30_000
+
+export async function readBodyBuffer(req, maxBytes, { budgetLimit = INFLIGHT_BODY_BYTES_LIMIT, timeoutMs = BODY_READ_TIMEOUT_MS } = {}) {
   const declared = Number(req.headers['content-length'])
   if (Number.isFinite(declared) && declared > maxBytes) {
     throw httpError(413, 'api/payload-too-large', `Request body exceeds limit of ${maxBytes} bytes`)
   }
-  const reserve = Number.isFinite(declared) && declared > 0 ? Math.floor(declared) : 0
-  if (reserve > 0 && inFlightBodyBytes + reserve > budgetLimit) {
-    throw httpError(429, 'api/payload-budget-exceeded', 'Too many large request bodies in flight; retry shortly', { retryAfterMs: 1_000 })
-  }
-  let accounted = reserve
-  inFlightBodyBytes += reserve
+  // Charge the global in-flight budget incrementally as bytes actually arrive,
+  // preventing stalled requests with large Content-Length headers from starving
+  // other clients for minutes before transmitting any payload.
+  let accounted = 0
+  let timedOut = false
+  const bodyTimer = timeoutMs > 0 ? setTimeout(() => {
+    timedOut = true
+    try { req.destroy(httpError(408, 'api/request-timeout', 'Request body timed out')) } catch {}
+  }, timeoutMs) : null
+  bodyTimer?.unref?.()
   const chunks = []
   let total = 0
   try {
@@ -489,7 +495,11 @@ export async function readBodyBuffer(req, maxBytes, { budgetLimit = INFLIGHT_BOD
       chunks.push(chunk)
     }
     return Buffer.concat(chunks)
+  } catch (err) {
+    if (timedOut) throw httpError(408, 'api/request-timeout', 'Request body timed out')
+    throw err
   } finally {
+    if (bodyTimer !== null) clearTimeout(bodyTimer)
     inFlightBodyBytes = Math.max(0, inFlightBodyBytes - accounted)
   }
 }

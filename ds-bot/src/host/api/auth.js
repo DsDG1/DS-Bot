@@ -26,6 +26,7 @@ const AUDIT_ROTATE_CHECK_EVERY = 200
 const TOKEN_NAME_MAX = 80
 const QUERY_SECRET_RE = /[?&](?:token|api_key|apikey|access_token|auth|bearer|key)=/i
 const scryptAsync = promisify(scrypt)
+const DUMMY_KEY_SALT = randomBytes(16).toString('hex')
 const DEFAULT_RATE_LIMIT = 120
 const DEFAULT_CONCURRENT_RUNS = 4
 const AUTH_WINDOW_MS = 60_000
@@ -1036,6 +1037,9 @@ export function createApiAuth(rt) {
           if (checked.rateLimited) return checked.rateLimited
           if (checked.matched) entry = candidate
           else if (checked.secretChecked) failedSecret = true
+        } else {
+          // Equalize timing for unknown keyIds without consuming the failed-secret lockout budget.
+          await scryptAsync(secret, DUMMY_KEY_SALT, 32, { N: 16384, r: 8, p: 1 }).catch(() => {})
         }
       } else {
         // Support tokens migrated from v0.3.9 mcp.json (raw sha256 hashes of `dsb_<secret>`).

@@ -85,6 +85,7 @@ export function install(rt, deps = {}) {
     })
   }
 
+  const unauthAuditWindow = new Map()
   async function onRequest(req, res) {
     const started = Date.now()
     const audit = {
@@ -97,6 +98,18 @@ export function install(rt, deps = {}) {
     const finishAudit = () => {
       audit.status = res.statusCode || 500
       audit.durationMs = Date.now() - started
+      if (!audit.tokenId && (audit.status === 401 || audit.status === 403)) {
+        const key = req.socket?.remoteAddress ?? 'unknown'
+        const now = Date.now()
+        let bucket = unauthAuditWindow.get(key)
+        if (!bucket || now - bucket.start >= 10_000) {
+          bucket = { start: now, count: 0 }
+          unauthAuditWindow.set(key, bucket)
+          if (unauthAuditWindow.size > 512) unauthAuditWindow.delete(unauthAuditWindow.keys().next().value)
+        }
+        bucket.count += 1
+        if (bucket.count > 10) return
+      }
       auth.recordAudit(audit)
     }
     res.once('finish', finishAudit)
@@ -109,12 +122,13 @@ export function install(rt, deps = {}) {
         throw httpError(400, 'api/invalid-request-url', 'Malformed request URL or Host header')
       }
       audit.path = url.pathname
-      await rt.refresh()
+      // Authenticate before rt.refresh() so unauthenticated floods cannot drive disk/lock work.
       const check = await auth.authenticate(req)
       if (!check.ok) {
         sendError(res, httpError(check.status, check.code, check.message, check.details))
         return
       }
+      await rt.refresh()
       const principal = check.token
       audit.tokenId = principal.keyId
       audit.tokenName = principal.name

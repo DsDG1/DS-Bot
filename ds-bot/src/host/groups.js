@@ -10867,6 +10867,7 @@ export function install(rt) {
     entry.lines.push(...lines)
     if ((first && info?.role === 'room') || Date.now() - entry.last >= ROOM_STEP_GAP_MS) return flushSteps(sessionId)
     entry.timer ??= setTimeout(() => void flushSteps(sessionId)?.catch(error => rt.warn('ds-bot: step lines from %s not posted: %s', member.name, error)), entry.last + ROOM_STEP_GAP_MS - Date.now())
+    entry.timer.unref?.()
   }
   rt.takeRoomSteps = (sessionId) => {
     const entry = held.get(sessionId)
@@ -13692,6 +13693,7 @@ export function install(rt) {
     }
     if (event?.type === 'turn/start') {
       sessionTurnSeq.set(sid, (sessionTurnSeq.get(sid) ?? 0) + 1)
+      if (sessionTurnSeq.size > 2_000) sessionTurnSeq.delete(sessionTurnSeq.keys().next().value)
       return
     }
     if (event?.type === 'turn/end') {

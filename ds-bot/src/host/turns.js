@@ -4313,6 +4313,7 @@ export function install(rt) {
     stoppedSubagentParents.delete(sessionId)
     stoppedToolJobSessions.delete(sessionId)
     roomJobTurns.delete(sessionId)
+    sessionTurnGen.delete(sessionId)
     if (preparing.delete(sessionId)) rt.notifyLive?.()
     if ((rt.runningJobs?.(sessionId)?.length ?? 0) === 0) subagentJobParents.delete(sessionId)
     clearRunawayGuard(sessionId)

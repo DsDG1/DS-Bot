@@ -1090,3 +1090,21 @@ test('a required save rejects with ELOCKLOST when reclaiming a lock adopts a cha
   assert.equal(disk.revision, 2)
   assert.equal(disk.views.s1?.id, 'v1')
 })
+
+test('save with lease but without required still rejects with ELOCKLOST and malformed state is not overwritten during load', async (t) => {
+  const original = '{"version":1,'
+  const { rt: badRt, statePath: badPath } = runtime(t, original)
+  await badRt.load()
+  const backups = fs.readdirSync(badRt.home).filter(name => name.startsWith('state.json.broken-'))
+  assert.equal(backups.length, 1)
+  assert.equal(fs.readFileSync(badPath, 'utf8'), original, 'load() alone must not auto-overwrite malformed state.json')
+
+  const { rt, home } = runtime(t, { version: 1, revision: 1 })
+  await rt.load()
+  const lease = rt.teamWriteLease()
+  fs.writeFileSync(join(home, 'state.lock'), JSON.stringify({ pid: process.pid + 9999, host: hostname(), token: 'other-owner' }))
+  await assert.rejects(
+    () => rt.save({ lease }),
+    (error) => error?.code === 'ELOCKLOST',
+  )
+})

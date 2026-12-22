@@ -1335,9 +1335,13 @@ export function install(rt) {
   }
   const offNoteCacheReleased = rt.onSessionReleased?.((sessionId) => {
     invalidateSessionNoteEventCache(sessionId)
+    latestObservedTurn.delete(sessionId)
+    recentFallbackYieldTurns.delete(sessionId)
   })
   const offNoteCacheArchived = ctx.on?.('workspace/session-archived', ({ sessionId } = {}) => {
     invalidateSessionNoteEventCache(sessionId)
+    latestObservedTurn.delete(sessionId)
+    recentFallbackYieldTurns.delete(sessionId)
   })
 
   const scanSessionNoteEvents = (session) => {
@@ -5814,7 +5818,9 @@ export function install(rt) {
       recordTurnDeliveryEvidence(sessionId, event.turn, src)
       const directClaim = adoptDirectContinuation(sessionId, src)
       if (directClaim !== undefined && Number.isInteger(event.turn)) {
-        try { coordDb.recordActiveTurn(directClaim.workId, event.turn, { claimToken: directClaim.claimToken }) } catch {}
+        try { coordDb.recordActiveTurn(directClaim.workId, event.turn, { claimToken: directClaim.claimToken }) } catch (err) {
+          if (!isWriteLeaseLossError(err)) rt.warn?.('ds-bot: coordDb.recordActiveTurn failed for %s: %s', directClaim.workId, err?.message ?? err)
+        }
       }
       if (src?.coordDirectContinuation === true && typeof src.coordWorkId === 'string' && typeof src.idempotencyKey === 'string') {
         retirePendingContinuationAfterFlush(coordDb, sessionId, src)
@@ -5823,7 +5829,9 @@ export function install(rt) {
       if (src?.coordWorkId && Number.isInteger(src.coordExactSeq)) {
         // Single-row exact direct-message ack (e.g. `deliverToTask` follow-up):
         // NEVER marks earlier unread `result`/`answer`/`note` messages read.
-        try { coordDb.ackInboxSeq(src.coordWorkId, src.coordExactSeq, { turn: event.turn }) } catch {}
+        try { coordDb.ackInboxSeq(src.coordWorkId, src.coordExactSeq, { turn: event.turn }) } catch (err) {
+          if (!isWriteLeaseLossError(err)) rt.warn?.('ds-bot: coordDb.ackInboxSeq failed for %s#%d: %s', src.coordWorkId, src.coordExactSeq, err?.message ?? err)
+        }
         markWorkDeliveredPairs(src.coordWorkId, 0, sessionId, { exactSeq: src.coordExactSeq })
       }
       if (src?.coordWorkId && Number.isInteger(src.coordThroughSeq)) {
@@ -5840,7 +5848,9 @@ export function install(rt) {
             src.coordThroughSeq,
             nonForegroundTarget ? { includeNotes: false } : { turn: event.turn, includeNotes: false },
           )
-        } catch {}
+        } catch (err) {
+          if (!isWriteLeaseLossError(err)) rt.warn?.('ds-bot: coordDb.ackInbox failed for %s<=%d: %s', src.coordWorkId, src.coordThroughSeq, err?.message ?? err)
+        }
         markWorkDeliveredPairs(src.coordWorkId, src.coordThroughSeq, sessionId)
       }
       const pendingAck = pendingFallbackNoteAcks.get(sessionId)
@@ -5885,7 +5895,9 @@ export function install(rt) {
       // Record active_turn only — NEVER mark inbox rows read before `user/message` commits!
       const active = activeClaims.get(sessionId)
       if (active && Number.isInteger(event.turn)) {
-        try { coordDb.recordActiveTurn(active.workId, event.turn, { claimToken: active.claimToken }) } catch {}
+        try { coordDb.recordActiveTurn(active.workId, event.turn, { claimToken: active.claimToken }) } catch (err) {
+          if (!isWriteLeaseLossError(err)) rt.warn?.('ds-bot: coordDb.recordActiveTurn failed for %s: %s', active.workId, err?.message ?? err)
+        }
       }
       return
     }
@@ -7031,6 +7043,7 @@ export function install(rt) {
     pendingPumpAll = false
     pendingAttachWorks.clear()
     pendingTurnVerifications.clear()
+    pendingStrandedVerifications.clear()
     for (const workId of transientRetryTimers.keys()) clearTransientRetryTimer(workId)
     for (const off of coordDbUnsubscribers.splice(0)) {
       try { off() } catch {}

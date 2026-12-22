@@ -6,7 +6,7 @@ import { copyFileSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { copyFile, mkdir, open as openFile, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { LEGACY_THEMES, MAX_EXCHANGES, ROOM_MODES, SECTION_COLORS, SECTION_NAME_MAX, TEXT_KEPT } from './constants.js'
-import { replaceFile, syncDir, syncDirRequired } from './files.js'
+import { replaceFile, syncDir, syncDirRequired, writeFileFlushed } from './files.js'
 import { homeLock } from './home-lock.js'
 import { currentColor, headOf, normalize, unquote } from './text.js'
 import { isActiveTask } from './threads.js'
@@ -276,12 +276,13 @@ export function install(rt) {
       try {
         await mkdir(notesDir, { recursive: true })
         if (readOnly() !== undefined || lockEpoch !== epoch) return false
-        await writeFile(temp, text, 'utf8')
+        await writeFileFlushed(temp, text, 'utf8')
         if (readOnly() !== undefined || lockEpoch !== epoch) {
           await unlink(temp).catch(() => {})
           return false
         }
         await replaceFile(temp, target)
+        await syncDir(notesDir).catch(() => {})
         // Confirmed write replacement: clear any prior tombstone/negative entry unless a
         // newer write or delete was queued after us; only populate cache in the same epoch.
         if (noteSeq.get(sid) === seq) {
@@ -405,6 +406,7 @@ export function install(rt) {
   let holder
   let lockBroken = false
   let stuck
+  let malformedRecovered = false
   let warnedReadOnly = false
   let stopped = false
   // mtime and size of the state.json this host last read or wrote.
@@ -505,6 +507,7 @@ export function install(rt) {
       try {
         copyFileSync(statePath, backup)
         stuck = undefined
+        malformedRecovered = true
         warn('ds-bot: unreadable state %s: %s; backed up as %s', statePath, error, backup)
       } catch (copyError) {
         stuck = copyError?.code ?? copyError?.message ?? error?.message ?? String(error)
@@ -1160,9 +1163,10 @@ export function install(rt) {
     }
     const storageMigrated = stuck === undefined ? await runStorageMigrations() : false
     void retireParts()
-    if ((migrated || storageMigrated) && stuck === undefined) {
+    if ((migrated || storageMigrated) && stuck === undefined && !malformedRecovered) {
       // A failed write must not poison `loaded`: the migrated state stays in
-      // memory and the next save() writes it.
+      // memory and the next save() writes it. Skipping auto-save after malformed
+      // backup preserves the original file until an explicit later save().
       try {
         await save()
       } catch (error) {
@@ -1343,9 +1347,10 @@ export function install(rt) {
     }
     const epoch = lockEpoch
     const serial = lockLeaseSerial
+    const effectiveRequired = required || lease !== undefined
     const settle = result => {
-      if (result?.skipped !== undefined && required) throw new Error(`This host cannot save the Bot team: ${result.skipped}`)
-      if (required && (lockEpoch !== epoch || result?.epoch !== epoch)) throw adoptedSaveError()
+      if (result?.skipped !== undefined && effectiveRequired) throw new Error(`This host cannot save the Bot team: ${result.skipped}`)
+      if (effectiveRequired && (lockEpoch !== epoch || result?.epoch !== epoch)) throw adoptedSaveError()
       return result
     }
     // Transactional saves serialize on `writing` with their own dedicated write step,
@@ -1360,8 +1365,8 @@ export function install(rt) {
         beforeCommit,
         syncRename,
         requireDurable,
-        expectedEpoch: required ? epoch : undefined,
-        expectedSerial: required && !lockBroken ? serial : undefined,
+        expectedEpoch: effectiveRequired ? epoch : undefined,
+        expectedSerial: effectiveRequired && !lockBroken ? serial : undefined,
         lease,
       })
       return job.then(settle)
@@ -1384,13 +1389,13 @@ export function install(rt) {
   const queueWrite = ({ stage, commit, beforeCommit, syncRename = false, requireDurable = false, expectedEpoch, expectedSerial, lease } = {}) => {
     const run = writing.then(async () => {
       if (queued === job) queued = undefined
+      if (lease !== undefined) assertTeamWriteLease(lease)
       // Re-check writability once the queued write runs: an adopt queued before
       // it may have made this host read-only (e.g. a file a newer DS Bot wrote).
       if (stuck !== undefined || holder !== undefined) {
         warnReadOnly()
         return { skipped: readOnly(), epoch: lockEpoch, durable: false }
       }
-      if (lease !== undefined) assertTeamWriteLease(lease)
       if (expectedEpoch !== undefined && lockEpoch !== expectedEpoch) {
         throw adoptedSaveError()
       }
