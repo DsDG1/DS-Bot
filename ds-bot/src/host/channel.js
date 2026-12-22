@@ -31,9 +31,11 @@ import { scheduleScriptRoutes } from './script-schedules.js'
 import { REMOTE_CORRUPT_SESSION_MESSAGE } from '../shared/session-corruption.js'
 import { sessionRecoveryRoutes } from './session-recovery.js'
 import { inboxRoutes } from './inbox.js'
+import { harnessRoutes } from './deep-harness.js'
 import { envisagerRoutes } from './envisager.js'
 import { ephemeralRoutes } from './ephemeral-lifecycle.js'
 import { projectRoutes } from './projects.js'
+import { harnessBridgeRoutes } from './harness-bridge.js'
 import { wikiRoutes } from './wiki.js'
 import { proactiveRoutes } from './proactive.js'
 
@@ -823,9 +825,11 @@ export function install(rt) {
   registerChannelRoutes('parts', partsRoutes(rt))
   registerChannelRoutes('script-schedules', scheduleScriptRoutes(rt))
   registerChannelRoutes('inbox', inboxRoutes(rt))
+  registerChannelRoutes('deep-harness', harnessRoutes(rt))
   registerChannelRoutes('envisager', envisagerRoutes(rt))
   registerChannelRoutes('ephemeral', ephemeralRoutes(rt))
   registerChannelRoutes('projects', projectRoutes(rt))
+  registerChannelRoutes('harness-bridge', harnessBridgeRoutes(rt))
   registerChannelRoutes('wiki', wikiRoutes(rt))
   registerChannelRoutes('proactive', proactiveRoutes(rt))
   registerChannelRoutes('session-recovery', sessionRecoveryRoutes(rt))
@@ -988,6 +992,11 @@ export function install(rt) {
     if (body.memoryAutoRecall !== undefined) {
       if (body.memoryAutoRecall === false) state.prefs.memoryAutoRecall = false
       else delete state.prefs.memoryAutoRecall
+    }
+    if (body.requireProjectAssignApproval !== undefined) {
+      if (body.requireProjectAssignApproval === false) state.prefs.requireProjectAssignApproval = false
+      else if (body.requireProjectAssignApproval === true || body.requireProjectAssignApproval === null) delete state.prefs.requireProjectAssignApproval
+      else throw invalid('Project assignment approval must be on or off')
     }
     if (body.memoryReview !== undefined) {
       if (body.memoryReview === false) state.prefs.memoryReview = false

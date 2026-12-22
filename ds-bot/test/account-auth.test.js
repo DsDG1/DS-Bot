@@ -69,6 +69,7 @@ function setup({ env = {}, now } = {}) {
   const effects = []
   const disposers = []
   const warnings = []
+  const infos = []
   const connection = fakeConnection()
   const originals = {
     admit: connection.admit,
@@ -85,6 +86,7 @@ function setup({ env = {}, now } = {}) {
   }
   const ctx = {
     connection,
+    logger: { info: (...args) => infos.push(args.map(String).join(' ')) },
     get(name) {
       if (name === 'webServer') return web
       if (name === 'connection') return connection
@@ -113,6 +115,7 @@ function setup({ env = {}, now } = {}) {
     routes,
     effects,
     warnings,
+    infos,
     connection,
     originals,
     dispose() {
@@ -283,5 +286,6 @@ test('missing auth env keeps the built-in DSH login and changes nothing', () => 
   assert.equal(app.connection.authorizeConnect, app.originals.authorizeConnect)
   assert.equal(app.connection.authenticatedUrl, app.originals.authenticatedUrl)
   assert.match(app.connection.authenticatedUrl('https://dots.example/'), /token=/)
-  assert.match(app.warnings.join('\n'), /account login is not configured/)
+  assert.deepEqual(app.warnings, [])
+  assert.match(app.infos.join('\n'), /account login is not configured/)
 })

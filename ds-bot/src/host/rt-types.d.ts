@@ -130,6 +130,14 @@ export interface HostRuntime {
   assembleLlm: any
   /** @owner src/host/store.js */
   assertTeamWriteLease: any
+  /** @owner src/host/harness-bridge.js */
+  assignedProjectIdsOf: any
+  /** @owner src/host/harness-bridge.js */
+  assignedProjectsOf: any
+  /** @owner src/host/harness-bridge.js */
+  assignedProjectsPromptBlock: any
+  /** @owner src/host/harness-bridge.js */
+  assignHarnessProjects: any
   /** @owner src/host/mentions.js */
   assistantMentionRefs: any
   /** @owner src/host/delivery.js */
@@ -214,6 +222,8 @@ export interface HostRuntime {
   callSeq: any
   /** @owner src/host/groups.js */
   callsRoomMember: any
+  /** @owner src/host/harness-bridge.js */
+  canAccessHarnessProject: any
   /** @owner src/host/bot-tasks.js */
   canBackgroundView: any
   /** @owner src/host/approvals.js */
@@ -224,6 +234,8 @@ export interface HostRuntime {
   cancelEffortReplay: any
   /** @owner src/host/secrets.js */
   cancelGroupSecretRequests: any
+  /** @owner src/host/harness-bridge.js */
+  cancelHarnessTask: any
   /** @owner src/host/parts.js */
   cancelIdleCompaction: any
   /** @owner src/host/tasks.js */
@@ -430,6 +442,8 @@ export interface HostRuntime {
   createCall: any
   /** @owner src/host/ephemeral-lifecycle.js */
   createEphemeralWorktree: any
+  /** @owner src/host/harness-bridge.js */
+  createHarnessProject: any
   /** @owner src/host/session-pool.js */
   createManagedSession: any
   /** @owner src/host/roster.js */
@@ -575,6 +589,10 @@ export interface HostRuntime {
   /** @owner src/host/envisager.js */
   envisagerGrow: any
   /** @owner src/host/envisager.js */
+  envisagerListForProject: any
+  /** @owner src/host/envisager.js */
+  envisagerPromoteToWiki: any
+  /** @owner src/host/envisager.js */
   envisagerReroll: any
   /** @owner src/host/envisager.js */
   envisagerSetConfig: any
@@ -582,6 +600,8 @@ export interface HostRuntime {
   envisagerStart: any
   /** @owner src/host/envisager.js */
   envisagerState: any
+  /** @owner src/host/envisager.js */
+  envisagerSweep: any
   /** @owner src/host/envisager.js */
   envisagerSynthesize: any
   /** @owner src/host/envisager.js */
@@ -592,6 +612,8 @@ export interface HostRuntime {
   envisagerUpdateSynthesis: any
   /** @owner src/host/ephemeral-lifecycle.js */
   ephemeralReports: any
+  /** @owner src/host/ephemeral-lifecycle.js */
+  ephemeralSweepReports: any
   /** @owner src/host/chat-index.js */
   eventsBackwards: any
   /** @owner src/host/session-pool.js */
@@ -758,6 +780,20 @@ export interface HostRuntime {
   guardTaskInputPreStep: any
   /** @owner src/host/bot-tasks.js */
   handoffForeground: any
+  /** @owner src/host/deep-harness.js */
+  harnessCancelRun: any
+  /** @owner src/host/deep-harness.js */
+  harnessGetRun: any
+  /** @owner src/host/deep-harness.js */
+  harnessListRuns: any
+  /** @owner src/host/harness-bridge.js */
+  harnessProjectsStatusView: any
+  /** @owner src/host/deep-harness.js */
+  harnessStartAsync: any
+  /** @owner src/host/deep-harness.js */
+  harnessSweep: any
+  /** @owner src/host/harness-bridge.js */
+  harnessTasksList: any
   /** @owner src/host/dsh-adapter.js */
   hasActiveSessionClaim: any
   /** @owner src/host/dsh-adapter.js */
@@ -860,6 +896,8 @@ export interface HostRuntime {
   inspectBurnedPrompt: any
   /** @owner src/host/session-recovery.js */
   inspectCorruptSession: any
+  /** @owner src/host/harness-bridge.js */
+  inspectHarnessProject: any
   /** @owner src/host/session-pool.js */
   inspectSession: any
   /** @owner index.js */
@@ -1064,6 +1102,10 @@ export interface HostRuntime {
   localAgentWorkspaceModels: any
   /** @owner src/host/feed.js */
   localFeedClientCount: any
+  /** @owner src/host/local-retention.js */
+  localRetentionPolicy: any
+  /** @owner src/host/local-retention.js */
+  localRetentionStatus: any
   /** @owner src/host/threads.js */
   logicalAddressOf: any
   /** @owner src/host/groups.js */
@@ -1348,6 +1390,8 @@ export interface HostRuntime {
   proactiveSetConfig: any
   /** @owner src/host/proactive.js */
   proactiveState: any
+  /** @owner src/host/proactive.js */
+  proactiveSweep: any
   /** @owner src/host/bot-code-mode.js */
   projectCodeModeHistory: any
   /** @owner src/host/projects.js */
@@ -1380,6 +1424,8 @@ export interface HostRuntime {
   projectsList: any
   /** @owner src/host/projects.js */
   projectsReady: any
+  /** @owner src/host/folders.js */
+  projectsRoot: any
   /** @owner src/host/projects.js */
   projectUpdate: any
   /** @owner src/host/providers.js */
@@ -1396,6 +1442,8 @@ export interface HostRuntime {
   providersView: any
   /** @owner src/host/groups.js */
   pruneCommittedRoomInbox: any
+  /** @owner src/host/harness-bridge.js */
+  pruneDeletedHarnessProject: any
   /** @owner src/host/local-agents/index.js */
   pruneLocalAgentSessions: any
   /** @owner src/host/memory.js */
@@ -1418,6 +1466,8 @@ export interface HostRuntime {
   queryDeliveryStatus: any
   /** @owner src/host/im/index.js */
   questionImWithheld: any
+  /** @owner src/host/harness-bridge.js */
+  readHarnessSession: any
   /** @owner src/host/store.js */
   readOnly: any
   /** @owner src/host/handoffs.js */
@@ -1556,6 +1606,8 @@ export interface HostRuntime {
   requestActionApproval: any
   /** @owner src/host/requests.js */
   requestIdentity: any
+  /** @owner src/host/harness-bridge.js */
+  requireProjectAssignApproval: any
   /** @owner src/host/handoffs.js */
   resetBotLoops: any
   /** @owner src/host/handoffs.js */
@@ -1682,12 +1734,16 @@ export interface HostRuntime {
   rotateCoordRetryDelivery: any
   /** @owner src/host/models.js */
   routeRefused: any
+  /** @owner src/host/harness-bridge.js */
+  runHarnessTask: any
   /** @owner src/host/steer.js */
   runningJobs: any
   /** @owner src/host/extra-folders.js */
   sameGrantContext: any
   /** @owner src/host/handoffs.js */
   sameWork: any
+  /** @owner src/host/harness-bridge.js */
+  sandboxInfoForPath: any
   /** @owner src/host/store.js */
   save: any
   /** @owner src/host/providers.js */
@@ -1900,12 +1956,16 @@ export interface HostRuntime {
   subWorkRun: any
   /** @owner src/host/turns.js */
   suppressToolJobs: any
+  /** @owner src/host/local-retention.js */
+  sweepLocalRetention: any
   /** @owner src/host/roster.js */
   sweepRecycleBin: any
   /** @owner src/host/parts.js */
   switchJobs: any
   /** @owner src/host/deepseek-services.js */
   syncDeepseekTools: any
+  /** @owner src/host/harness-bridge.js */
+  syncHarnessWritableRoots: any
   /** @owner src/host/models.js */
   syncModels: any
   /** @owner src/host/store.js */
@@ -2051,13 +2111,23 @@ export interface HostRuntime {
   /** @owner src/host/wiki.js */
   wikiClearCache: any
   /** @owner src/host/wiki.js */
+  wikiImportPersonalOpenWiki: any
+  /** @owner src/host/wiki.js */
   wikiJournal: any
+  /** @owner src/host/wiki.js */
+  wikiManagedOpenWikiDir: any
   /** @owner src/host/wiki.js */
   wikiNegativeAdd: any
   /** @owner src/host/wiki.js */
   wikiNegativeList: any
   /** @owner src/host/wiki.js */
   wikiNegativeRemove: any
+  /** @owner src/host/wiki.js */
+  wikiOpenWikiScan: any
+  /** @owner src/host/wiki.js */
+  wikiOpenWikiSetConfig: any
+  /** @owner src/host/wiki.js */
+  wikiOpenWikiSync: any
   /** @owner src/host/wiki.js */
   wikiPromptBlock: any
   /** @owner src/host/wiki.js */
@@ -2070,6 +2140,8 @@ export interface HostRuntime {
   wikiSearch: any
   /** @owner src/host/wiki.js */
   wikiState: any
+  /** @owner src/host/wiki.js */
+  wikiSweep: any
   /** @owner src/host/wiki.js */
   wikiWriteDoc: any
   /** @owner src/host/local-agents/index.js */

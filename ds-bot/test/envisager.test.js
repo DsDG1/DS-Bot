@@ -310,10 +310,71 @@ test('parseBubblesJson rejects wrong count and formatGoalBrief enforces length l
 
 test('envisagerRoutes marks read-only vs mutating endpoints properly', () => {
   const routes = envisagerRoutes({ load: async () => {} })
-  assert.equal(Object.keys(routes).length, 13)
+  assert.equal(Object.keys(routes).length, 14)
   assert.equal(routes['envisager-state'].readOnly, true)
   assert.equal(routes['envisager-tree'].readOnly, true)
-  for (const name of ['envisager-config', 'envisager-start', 'envisager-grow', 'envisager-reroll', 'envisager-exclude', 'envisager-unexclude', 'envisager-save', 'envisager-synthesize', 'envisager-update-synthesis', 'envisager-dispatch', 'envisager-delete']) {
+  for (const name of ['envisager-config', 'envisager-start', 'envisager-grow', 'envisager-reroll', 'envisager-exclude', 'envisager-unexclude', 'envisager-save', 'envisager-synthesize', 'envisager-update-synthesis', 'envisager-promote-wiki', 'envisager-dispatch', 'envisager-delete']) {
     assert.equal(routes[name].readOnly, false, `${name} must be mutating`)
   }
+})
+
+test('envisager deeply integrates with Living Wiki (synthesize context, promote proposal, list for project)', async () => {
+  const home = await makeTempDir('ds-bot-ev-wiki-home-')
+  const projDir = await makeTempDir('ds-bot-ev-wiki-proj-')
+  await writeFile(join(projDir, 'README.md'), '# Study App\n')
+  const proposals = []
+  const wikiReads = []
+  const llmPrompts = []
+  const project = { id: 'proj-study', name: 'Study App', rootDir: projDir, vision: 'Calm evening practice' }
+
+  const { rt } = makeFakeRt({
+    home,
+    bots: { chief: { id: 'chief', name: 'Chief', main: true, model: 'relay/fast' } },
+    persistentBotId: 'chief',
+    llmReplies: [
+      makeBubblesReply('Study'),
+      JSON.stringify({
+        title: 'Gentle Evening Cue',
+        wish: 'Remind softly once in the evening',
+        experience: 'Open to one ready card',
+        scope: ['One gentle reminder'],
+        excluded: ['No loud popups'],
+        acceptance: ['Quiet after dismissal'],
+      }),
+    ],
+  })
+  rt.projectGet = id => (id === project.id ? project : undefined)
+  rt.projectsList = () => [project]
+  rt.projectForWorkDir = dir => (dir === projDir ? project : undefined)
+  rt.wikiReadDoc = async ({ scope, docKey }) => {
+    wikiReads.push({ scope, docKey })
+    if (scope === 'project' && docKey === 'decisions') return { content: 'NO_GAMIFICATION_POLICY' }
+    return { content: '' }
+  }
+  rt.wikiPropose = async (payload) => {
+    const proposal = { id: `prop-${proposals.length + 1}`, ...payload, status: 'pending' }
+    proposals.push(proposal)
+    return { proposal }
+  }
+  const origAssemble = rt.assembleLlm
+  rt.assembleLlm = async (opts) => {
+    llmPrompts.push(opts.messages.map(m => m.content?.map(c => c.text ?? '').join('')).join('\n'))
+    return origAssemble(opts)
+  }
+
+  const started = await rt.envisagerStart({ mode: 'project', scope: { kind: 'project', projectId: project.id } })
+  assert.match(llmPrompts[0], /NO_GAMIFICATION_POLICY/)
+
+  const synth = await rt.envisagerSynthesize({ treeId: started.tree.id, nodeId: started.tree.batches.n0.nodeIds[0] })
+  assert.match(llmPrompts[1], /NO_GAMIFICATION_POLICY/)
+  assert.equal(synth.synthesis.title, 'Gentle Evening Cue')
+
+  const promoted = await rt.envisagerPromoteToWiki({ treeId: started.tree.id, docKey: 'decisions' })
+  assert.equal(proposals.length, 1)
+  assert.equal(proposals[0].projectId, project.id)
+  assert.equal(promoted.tree.wikiProposalId, 'prop-1')
+
+  const related = await rt.envisagerListForProject(project.id, projDir)
+  assert.equal(related.length, 1)
+  assert.equal(related[0].id, started.tree.id)
 })

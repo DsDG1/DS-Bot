@@ -53,6 +53,8 @@ export function install(rt) {
   const { ctx, state } = rt
 
   const teamFolder = () => ctx.workspaceRegistry?.get?.(state.workspaceId)?.path
+  // Root directory for managed DeepSeek Harness projects (separate from Bot chat workspace).
+  const projectsRoot = () => resolve(expandHome(rt.config.projectsRoot ?? (process.env.DS_BOT_PROJECTS_ROOT?.trim() || '/workspace/projects')))
   // The desktop app names the folder the user chose for the Bots' files.
   const defaultTeamFolder = () => rt.config.workspace ?? (process.env.DS_BOT_WORKSPACE?.trim() || join(rt.home, 'workspace'))
   // A member's own pick inside one group, made with working_directory there: a path,
@@ -325,7 +327,9 @@ export function install(rt) {
       if (!info.isDirectory()) throw new Error(`${text} is a file, not a folder`)
       folder = await realpath(expanded).catch(() => expanded)
     } else {
-      folder = await realpath(home).catch(() => home)
+      const managedRoot = projectsRoot()
+      const rootDir = (await isFolder(managedRoot)) ? managedRoot : home
+      folder = await realpath(rootDir).catch(() => rootDir)
     }
     let rawEntries
     try {
@@ -439,5 +443,5 @@ export function install(rt) {
     }
   }
 
-  Object.assign(rt, { teamFolder, defaultTeamFolder, workDirOf, sessionFolder, isFolder, real, realBeyond, folderAt, cleanWorkDir, workFolder, guarded, inData, setTeamWorkspace, approveFolder, folderEndpoint })
+  Object.assign(rt, { teamFolder, defaultTeamFolder, projectsRoot, workDirOf, sessionFolder, isFolder, real, realBeyond, folderAt, cleanWorkDir, workFolder, guarded, inData, setTeamWorkspace, approveFolder, folderEndpoint })
 }

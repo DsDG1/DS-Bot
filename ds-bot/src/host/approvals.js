@@ -398,6 +398,9 @@ export function install(rt) {
   //   local pending approval card so the user can still explicitly approve or reject.
   const requestActionApproval = (request, evidence, options) => {
     if (request?.signal?.aborted) return Promise.resolve('cancelled')
+    if (options?.directLocal === true) {
+      return requestLocalApproval(request, evidence)
+    }
     if (rt.isFullAccessSession?.(request?.agent)) {
       if (canAutoAllowFullAccess(request, evidence, options)) return Promise.resolve('allowed-once')
       return requestLocalApproval(request, evidence)

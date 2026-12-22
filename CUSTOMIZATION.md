@@ -122,7 +122,7 @@ docker compose up -d
   - `ds-bot/src/client/wiki-entry.js` & `ds-bot/src/client/wiki.js`（侧栏独立入口与「项目 / 知识库 / 排除项 / 待审提案」四页工作台；项目页文案说明与 DSH 双向同步，编辑时文件夹路径只读）
 - 三端联动：
   - `prompt.js` 在非隐私 Bot 的 `identityFor` 末尾注入按会话冻结的 `<living_wiki>` 块（≤ 3,500 chars，保持前缀缓存稳定）；
-  - `envisager` 增加 `project:<id>` 上下文选项，读写统一负面记忆并自动读取项目 Wiki；
+  - `envisager` 增加 `project:<id>` 上下文选项，读写统一负面记忆并自动读取项目 Wiki；`wiki.js` / `envisager-context.js` 同时只读适配项目自带的 OpenWiki 文档（见第 11 节）；
   - `ephemeral-lifecycle.js` 结项提炼时把经验追加写入项目 `architecture.md`、把关键决策提交 `decisions.md` 待审提案、把失败尝试写入统一负面记忆。
 - 路由：`registerChannelRoutes('projects', ...)` 与 `registerChannelRoutes('wiki', ...)` 共 14 个端点，同步加入 `remote-endpoints.js` 与 `browser-endpoints.js`；桌面端经 `inbox.js` 重导出并由 `overlays-lazy.js` 按需懒加载（未扩充跨包白名单）。
 - 测试：`ds-bot/test/wiki-projects.test.js`。
@@ -195,6 +195,66 @@ docker compose up -d
 - 测试：`ds-bot/test/browser-script-runner.test.js`（19/19）、`ds-bot/test/code-mode-sandbox.test.js`（19/19）、`ds-bot/test/browser/*.test.js`（120/120）、`ds-bot/test/install.test.js`（11/11）、`app/test/package.test.mjs`（9/9）均通过；`npm run lint` 0 错误。
 - 上游风险：仅使用已在 `ds-bot/package.json` 声明的官方依赖 `quickjs-emscripten-core` / `@jitl/quickjs-ng-wasmfile-release-sync`。后续同步上游若已包含 `2f428162e`，保留该实现即可，不要退回 `node:vm`。
 
+### 11. 新功能自动清理与 OpenWiki 只读适配（本轮优化）
+
+- **自动清理（自动删除）**：新增 `ds-bot/src/host/local-retention.js` 统一读取清理策略、定时执行（启动约 30 秒后执行一次，之后每小时，可由 `config.localSweepMs` / `config.localStartupDelayMs` 调整；只读主机跳过），并注册 `rt.sweepLocalRetention`、`rt.localRetentionPolicy`、`rt.localRetentionStatus`。所有清理都在各自模块已有的串行写队列内执行，不改动 `state.json`，不与上游 Bot 回收站策略冲突。
+  - `envisager.js` 新增 `rt.envisagerSweep`：删除超过保留期且未收藏、无收藏节点、未派发（无 `dispatch`）的许愿树，同时移除失效索引项与孤儿 `trees/*.json`；收藏树/节点或已派发树始终保留。
+  - `ephemeral-lifecycle.js` 新增 `rt.ephemeralSweepReports`：按 `at` 清理过期结项报告（同步删除报告文件、清理超出 100 上限的条目及过期孤儿报告文件）。报告索引仍由 `ephemeralReports` 读取。
+  - `proactive.js` 新增 `rt.proactiveSweep`：清理超过保留期的 findings（按 `updatedAt ?? createdAt`）以及 `done`/`failed` 状态的闲置任务（按 `finishedAt ?? createdAt`）；`queued`/`running` 任务、无日期记录始终保留，删除 findings 后会调用 `rt.inboxChanged()` 刷新 Inbox。
+  - `wiki.js` 新增 `rt.wikiSweep`：清理 `journal.jsonl` 中超过保留期的条目（格式损坏的行保留），以及已审批/已拒绝且超过保留期的提案；`pending` 提案始终保留。文档正文本体、负面记忆、Living Wiki 项目文档不会被自动删除。
+  - 清理策略环境变量（示例见 `docker/.env.example`）：`DS_BOT_WISH_TREE_DAYS`（默认 30）、`DS_BOT_EPHEMERAL_REPORT_DAYS`（默认 90）、`DS_BOT_PROACTIVE_DAYS`（默认 30）、`DS_BOT_WIKI_JOURNAL_DAYS`（默认 180）。均接受 `0`–`3650`，非法值回退默认值；**这里的 `0` 表示关闭该类自动清理**（不同于回收站 `DS_BOT_RECYCLE_DAYS` 的 0 天宽限期）。也可用 `rt.config` 中的 `localWishTreeDays` / `localEphemeralReportDays` / `localProactiveDays` / `localWikiJournalDays` 覆盖。
+  - 模块注册：`ds-bot/index.js` 的 `MODULES` 在 `proactive` 后加入 `localRetention`。
+
+- **OpenWiki 只读适配**：
+  - 新增 `ds-bot/src/host/openwiki.js`：以零新增依赖方式只读识别项目自带 OpenWiki 知识库。优先读取项目根目录 `.openwiki.json` 的 `wikiDirectory`（校验为仓库相对安全路径，拒绝绝对路径、`..`、`.git`、控制字符与首尾空白片段；无效时回退默认目录），未配置时使用默认 `openwiki/`；解析 OpenWiki 的 Markdown 页面与 OKF v0.3 frontmatter（`type` / `title` / `description` / `tags` / `status` / `stale_after` / `generated` / `sources`），识别过期页面（`stale_after < now`）、支持 `index.md` / `quickstart.md` / `INSTRUCTIONS.md` 与子目录概念页。**严格只读，绝不向任何项目仓库写入文件**。
+  - 接入点：
+    - `wiki.js`：`rt.wikiState({ projectId })` 返回 `openwiki` 摘要（目录、页数、过期页数、index/quickstart 节选、页面元数据）；`rt.wikiSearch` 同时返回 `kind: 'openwiki'` 命中（含 `path` / `docKey` / `title` / `line` / `snippet` / `content`）；`wiki-read` 路由新增 `scope: 'openwiki'`（`docKey` 为页面相对路径），经 `rt.wikiReadDoc` 读取单页内容；`wikiPromptBlock` 为项目会话注入最多 650 字符的 OpenWiki 只读摘要（项目文档预算同步让出 650 字符，整块仍受 3,500 字符上限约束，按会话冻结）；`wiki.js` 客户端搜索结果点击 OpenWiki 命中时只显示片段提示，不再把页面路径当作 Living Wiki 文档键打开编辑器。
+    - `envisager-context.js`：`collectProjectContext` 对绑定目录/项目根目录自动注入最多 1,500 字符 OpenWiki 摘要（`MAX_TOTAL_CHARS` 由 12,000 调整为 13,500），覆盖 Envisager 生长/收敛与 Proactive 体检/闲置任务的项目上下文。
+    - 隐私与临时工隔离保持不变：Private Bot、`ephemeral.outsider` 的 `wikiPromptBlock` 仍返回空字符串；`collectProjectContext` 仍严格排除 Private Bot 作用域。
+  - 测试：新增 `ds-bot/test/openwiki-retention.test.js`，覆盖策略解析、OpenWiki 发现/自定义目录/非法路径拒绝/只读不改仓库、Wiki 状态/搜索/读页/提示词/上下文注入，以及四类清理与统一调度。相关原有测试（`wiki-projects`、`envisager`、`proactive`、`ephemeral-lifecycle`、`corvelle-e2e`、`host-cycles`）保持通过。
+
+### 12. 异步 Deep-Dive Harness、内置 OpenWiki 集成与许愿树 ↔ 知识库深度联动
+
+- **轻量异步 Deep-Dive Harness（`ds-bot/src/host/deep-harness.js`）**：
+  - 在 `assembleLlmStream` 原生多轮 `tools` 调用之上封装统一的后台工具调用引擎，不污染普通聊天会话，也不引入宿主模块循环依赖；
+  - 异步运行轨迹持久化于 `<home>/harness-runs/`（`index.json` + `<runId>.json`），并通过 `publishLocalFeed('harness-run', ...)` 推送实时进度；支持随时取消（`AbortController`）与 `local-retention.js` 过期清理；
+  - 内置三套安全工具配置：`project-readonly`（`list_dir` / `glob_files` / `grep_search` / `read_file` / 只读 `git_inspect` / `wiki_search` / `wiki_read` / `openwiki_*` / `envisager_list_wishes`）、`project-verify`（额外提供环境变量脱敏的白名单 `run_readonly_check`）与严格零历史隔离的 `outsider`（仅允许公开入口与文档）；严格阻止 `..` 路径穿越、符号链接逃逸与 `.env`/私钥/凭证文件读取；
+  - 新增路由：`harness-runs`、`harness-run`、`harness-cancel`。
+- **内置 OpenWiki（OKF v0.3）集成与自动扫描**：
+  - `openwiki.js` 扩展支持环境 CLI 探测（`detectOpenWikiCli`）、全局 `~/.openwiki/` 个人库探测（`discoverGlobalOpenWiki`）、仓库信号探测（`detectRepoOpenWikiSignals`）、双源读取（仓库 `openwiki/` 优先，其次托管库 `<home>/wiki/openwiki/<projectId>/`）与原子 OKF v0.3 写入（`writeOkfPages`）；
+  - `wiki.js` 默认遵循“零仓库污染”，内置生成/更新写入 `<home>/wiki/openwiki/<projectId>/`，提供项目级显式开关 `syncToRepo`（开启后才调用 `openwiki code --init/--update` 或写回仓库 `openwiki/`）；同时扫描非隐私 Bot/群 `workDir` 中未注册但含 OpenWiki 的目录供一键导入；
+  - 新增 Bot 原生工具（注册于 `rt.teamTools`，严格屏蔽隐私 Bot 与局外人临时工）：`wiki_search`、`wiki_read`、`openwiki_status`、`wiki_propose`；
+  - 新增路由：`wiki-openwiki-scan`、`wiki-openwiki-config`、`wiki-openwiki-sync`、`wiki-openwiki-import-personal`。
+- **许愿树 ↔ 知识库双向深度联动**：
+  - `envisagerStart` 与 `envisagerSynthesize` 补齐项目 + Living Wiki + OpenWiki 上下文，并在绑定项目/目录时默认启用工具调用深度探索（支持 `async: true`）；`envisagerGrow`/`reroll` 默认快速响应并动态检索分支相关知识片段（`collectBranchKnowledge`），提供 `deep: true` 开关；
+  - 支持 `envisagerPromoteToWiki`（路由 `envisager-promote-wiki`）将愿望规格或收藏节点送入 Living Wiki `decisions` 待审提案；`envisagerDispatch` 派发时自动附带知识锚点并尽力写入待审提案；
+  - `wikiState` 返回关联许愿树 `relatedWishes`，前后端支持从知识库一键带项目发起许愿，也支持从许愿树/主动巡检一键跳转到对应项目知识库。
+- **主动感知全面升级为异步工具调用**：
+  - `proactiveRunInspection`、`proactiveRunOutsider`、`proactiveIdleRun` 全部接入 `runDeepHarness`（支持 `async: true`），结果卡片携带 `runId`、`toolCallCount` 与 `evidence` 证据链；`proactiveRunOutsider` 仍严格保持零历史隔离；
+  - Web 端 `ProactivePane`、`EnvisagerPane`、`WikiPane` 均支持后台任务轮询、步骤轨迹折叠查看与中途取消。
+- **路由与端点登记**：同步更新 `ds-bot/index.js`、`channel.js`、`local-retention.js`、`remote-endpoints.js`、`browser-endpoints.js` 与 `rt-types.d.ts`。
+- **测试**：新增 `ds-bot/test/deep-harness.test.js`，并扩展 `openwiki-retention.test.js`、`envisager.test.js`、`proactive.test.js`。
+
+### 13. 双层容器沙箱加固与 Bot ↔ DeepSeek Harness (L3) 打通
+
+- **双层平行容器沙箱（`sandbox/` + `docker/compose.override.yml`）**：
+  - 将 Compose 编排文件迁至 `sandbox/generated/projects.compose.yml`（不挂载进 `ds-bot`），彻底消除 `SANDBOX_TOKEN` 泄漏风险；
+  - 拆分平行根目录：`/workspace/bot` → `sandbox-bot`（Bot 对话沙箱），`/workspace/projects` → `sandbox-harness`（Harness 编程通用沙箱），并保留 `sandbox/scripts/new-project.sh` / `remove-project.sh` 按需创建/移除专属 `sandbox-proj-<name>` 容器；
+  - `docker/compose.override.yml` 覆写 `DSH_PERMISSION_MODE=workspace-write`、`DS_BOT_PROJECTS_ROOT=/workspace/projects`，`sandbox/router/docker.patch.yml` 将 `defaultPreset` 设为 `container-sandbox`，提供 `container-readonly`（以 `nobody` `65534:65534` 内核强制只读）并把 `workspace-controller.documentsDirectory` 指向 `/workspace/projects`；
+  - `dsh-container-sandbox` 插件支持 `additionalWritableRoots`、`read-only`、包装 `terminalController.userLaunch` 让 Web 集成终端也入沙箱、在 `ctx.fs` 读方法拦截 `/data` 与 `/sandbox-router`，并通过 `ctx.provide('containerSandboxMeta', ...)` 暴露不含 Token 的只读路由元数据；
+  - `sandboxd.mjs` / `pty-helper.py` / `client.mjs` 新增 `ping`/`pong` 健康检查、`pids_limit: 512`、并发上限（32）、鉴权失败退避与 `--framed` NDJSON 动态 PTY `resize`。
+- **审批修复与 L3 Harness 桥接（`ds-bot/src/host/harness-bridge.js`）**：
+  - `approvals.js` 支持 `options.directLocal === true` 直接走 `requestLocalApproval`，不调用 DSH 私有 `effectivePolicy`，解决 `container-sandbox`（`approval: never`）下人工确认卡被短路拒绝的问题；
+  - `deep-harness.js` 的 `runReadonlyCheck` 在 `ctx.sandbox` 可用时自动通过沙箱执行 `npm` 检查；
+  - `harness-bridge.js`（零静态有状态模块依赖，任务记录持久化于 `<home>/harness-tasks.json`）提供：
+    - **L1（项目管理与分配）**：`list_harness_projects`、`create_harness_project`、`assign_harness_project`（后两者纳入 `team-admin` 仅 Main Bot 可见），在 `bot`/`room` 上持久化 `assignedProjects` 并同步 `workDir`/`extraDirs`；锁定普通 Bot 禁止通过 `update_bot` 或 `working_directory` 自行切换项目；项目删除时自动清理悬空引用；
+    - **L2（Harness 观测）**：`inspect_harness_project`、`read_harness_session`（严格校验项目授权并隔离隐私 Bot 与其他 Bot 会话）；
+    - **L3（Harness 任务派发与监督）**：`run_harness_task` 创建或复用项目下 DSH 会话（采用进 `DSH Agent` 便于界面旁观，并强制锁定 `container-sandbox`），支持同步等待或异步回传（`rt.sendUser`），并提供 `harness_task_status` 查询/取消；
+    - **审批开关**：`state.prefs.requireProjectAssignApproval` 默认开启（`!== false`），在 **Settings → General** 提供一键开关关闭；
+    - **前端**：`WikiPane` 项目页展示沙箱标签、Bot 一键分配/取消分配按钮，以及留空路径自动创建于 `/workspace/projects/<slug>` 下的快捷新建入口；
+    - **路由**：`registerChannelRoutes('harness-bridge', ...)` 注册 `harness-projects-status`、`harness-project-create`、`harness-assign`、`harness-tasks`、`harness-task-cancel`，已同步登记至 `remote-endpoints.js`、`browser-endpoints.js` 与 `storage-manifest.js`。
+- **测试**：新增 `ds-bot/test/harness-bridge.test.js`，覆盖审批开关与 `directLocal`、多项目分配同步、越权拦截、L2/L3 观测与派发、项目删除清理等。
+
 ## 登录实现方式与上游风险
 
 该功能通过包装 DSH 的 `ctx.connection` 服务方法实现，没有修改 `/usr/local/lib/node_modules` 下的 DSH 文件：
@@ -239,6 +299,7 @@ docker compose up -d
    - `ds-bot/src/host/account-auth.js`、`ds-bot/test/account-auth.test.js`
    - `ds-bot/src/host/bot-retention.js`、`recycle-policy.js`，以及 `store.js`、`roster.js`、`channel.js` 中的保留策略接线
    - `ds-bot/src/host/envisager.js`、`envisager-context.js`、`envisager-prompt.js`、`ds-bot/test/envisager.test.js`，以及 `ds-bot/index.js`、`channel.js`、`remote-endpoints.js`、`browser-endpoints.js` 中的 Envisager 接线
+   - `ds-bot/src/host/local-retention.js`、`openwiki.js`、`ds-bot/test/openwiki-retention.test.js`，以及 `envisager.js` / `ephemeral-lifecycle.js` / `proactive.js` / `wiki.js` 中的 `*Sweep` 方法、`wiki-read` 的 `openwiki` 作用域、`envisager-context.js` 的 OpenWiki 注入和 `src/client/wiki.js` 的 OpenWiki 搜索命中处理
    - `ds-bot/src/client/envisager.js`、`envisager-entry.js`，以及 `team-core/store.js`、`team-core/actions.js`、`sidebar.js`、`overlays.js`、`client/index.js`、`app/ui/src/overlays-lazy.js` 和六种语言文案中的 Envisager 接线
    - `ds-bot/src/host/ephemeral-worktree.js`、`ephemeral-lifecycle.js`、`ds-bot/test/ephemeral-lifecycle.test.js`，以及 `roster.js`、`tools.js`、`goals.js`、`sidebar.js`、`context-menu.js` 中的临时工闭环接线
    - `ds-bot/src/host/local-store.js`：上述本地模块共享的原子写入、串行队列、JSON 解析与有界读取工具
@@ -247,8 +308,8 @@ docker compose up -d
    - `ds-bot/src/client/kept-private.js` 中的 `RecycleBinSection`、Settings/Bot Settings 接线和六种语言文案
    - `ds-bot/src/host/provider-hub.js`、`provider-hub-relay.js`、`provider-hub-catalog.js`、`ds-bot/test/provider-hub.test.js`、`ds-bot/test/model-hub-page.test.js`、`ds-bot/src/client/model-hub-page.js`，以及 `ds-bot/index.js`、`channel.js`、`storage-manifest.js`、`team-core/actions.js`、`settings.js`、`settings-pages.js`、`settings-palette.js`、`client/index.js`、六种语言文案中的 Provider Hub 接线
    - `app/ui/src/settings-pages-lazy.js`：`RecycleBinSection` 与 `ModelHubPage` 的 lazy export；`app/ui/src/settings-entry-lazy.js`、`app/ui/src/app.js`，以及 `app/test/cross-package-boundary.test.mjs` 中登记的 `ds-bot/src/client/model-hub-page.js`
-   - `docker/.env.example`：账号和保留期环境变量注释
-   - `docker/compose.override.yml`：2 核 CPU 上限和 loopback 端口绑定；不要被上游同名文件覆盖
+   - `docker/.env.example`：账号、保留期与新功能自动清理环境变量注释
+   - `docker/compose.override.yml`：`init: true`（回收孤儿进程僵尸，避免进程组存活检查超时）、2 核 CPU 上限和 loopback 端口绑定；不要被上游同名文件覆盖
    - `docker/data/cordis.patch.yml`：运行时文件（不在 Git 中），确认模型中转、默认模型和 `input: [text, image]` 仍然存在
 3. 如果上游改动了 DSH 或 DS Bot 的认证/连接服务，必须对照新代码检查上面列出的 `admit` / `authorizeIndex` / `authorizeConnect` / `authenticatedUrl` / `browserPeer` 签名与调用方；如果方法名、返回结构或路由注册方式发生变化，适配 `account-auth.js` 并更新测试。
 4. 如果上游改动了 Bot 生命期、会话归档或 Settings，必须重新检查“保留策略实现方式与上游风险”列出的接口，并运行 `ds-bot/test/roster.test.js`、`recycle-bin.test.js`、`bot-settings.test.js`、`settings-redesign.test.js` 和 `test/browser/recycle-bin.test.js`。桌面端还需运行 `app/test/lazy-boundaries-and-styles.test.mjs`。如果上游改动了 DSH workspace 注册表或工作区 UI，必须对照检查 `ctx.workspaceRegistry` 的 `list` / `get` / `create` / `delete` / `resolveByPath` 以及 workspace 的 `setTitle` / `sessionIds` / `path` / `title` 语义，并运行 `ds-bot/test/wiki-projects.test.js` 与 `ds-bot/test/rt-contract.test.js`。如果上游改动了 DSH 的 `llm-pi-ai` profile / schema、`ctx.llm.discoverModels` 或 `credentials` 服务，必须对照检查 `ds-bot/src/host/provider-hub.js` 的路由同步与发现调用，并运行 `ds-bot/test/provider-hub.test.js`、`ds-bot/test/model-hub-page.test.js` 和 `app/test/cross-package-boundary.test.mjs`。

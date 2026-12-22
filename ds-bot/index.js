@@ -54,11 +54,14 @@ import * as browser from './src/host/browser.js'
 import * as browserPlugins from './src/host/browser-plugins.js'
 import * as computer from './src/host/computer/index.js'
 import * as inbox from './src/host/inbox.js'
+import * as deepHarness from './src/host/deep-harness.js'
 import * as projects from './src/host/projects.js'
+import * as harnessBridge from './src/host/harness-bridge.js'
 import * as wiki from './src/host/wiki.js'
 import * as envisager from './src/host/envisager.js'
 import * as ephemeralLifecycle from './src/host/ephemeral-lifecycle.js'
 import * as proactive from './src/host/proactive.js'
+import * as localRetention from './src/host/local-retention.js'
 import * as secrets from './src/host/secrets.js'
 import * as connectors from './src/host/connectors/index.js'
 import * as capabilities from './src/host/capabilities.js'
@@ -110,7 +113,7 @@ export { name, inject } from './src/host/entry.js'
 // module sees `rt.coordDb` and the unified D1–D4 adapter; usage meters model requests
 // after every listener that rewrites them; privacy checks a call before tools do;
 // extraFolders answers an approval ahead of approvals, which would show it to the user.
-const MODULES = [diagnostics, branding, accountAuth, store, sessionRecovery, sessionLifecycle, contextRuntime, coordinationDb, ledger, mentions, dshAdapter, models, providers, permissions, turns, steer, handoffs, requests, sessionPool, delivery, roster, folders, privacy, agents, prompt, timeContext, tools, issueReport, deepseekServices, sideApp, chatIndex, groups, goals, agentCommands, tasks, approvals, extraFolders, resume, memory, parts, botTasks, changes, images, avatarLibrary, appearance, mcpCalls, secrets, connectors, capabilities, plugins, learning, schedules, browser, browserPlugins, computer, inbox, projects, wiki, envisager, ephemeralLifecycle, proactive, chatgpt, xaiPlan, providerHub, providerGate, usage, update, releaseNotes, dshUpdate, telemetry, thinking, mobile, sessionControls, feed, fonts, deepViewAssets, sessionFollow, jobs, workspacePanel, engineSettings, messageFeedback, cloudAuth, phone, im, externalApi, channel, remote, officeSkills, goalSkills, maintenanceSkills, manualSkills, localAgents]
+const MODULES = [diagnostics, branding, accountAuth, store, sessionRecovery, sessionLifecycle, contextRuntime, coordinationDb, ledger, mentions, dshAdapter, models, providers, permissions, turns, steer, handoffs, requests, sessionPool, delivery, roster, folders, privacy, agents, prompt, timeContext, tools, issueReport, deepseekServices, sideApp, chatIndex, groups, goals, agentCommands, tasks, approvals, extraFolders, resume, memory, parts, botTasks, changes, images, avatarLibrary, appearance, mcpCalls, secrets, connectors, capabilities, plugins, learning, schedules, browser, browserPlugins, computer, inbox, deepHarness, projects, harnessBridge, wiki, envisager, ephemeralLifecycle, proactive, localRetention, chatgpt, xaiPlan, providerHub, providerGate, usage, update, releaseNotes, dshUpdate, telemetry, thinking, mobile, sessionControls, feed, fonts, deepViewAssets, sessionFollow, jobs, workspacePanel, engineSettings, messageFeedback, cloudAuth, phone, im, externalApi, channel, remote, officeSkills, goalSkills, maintenanceSkills, manualSkills, localAgents]
 
 export function apply(ctx, config = {}) {
   ctx.effect(() => installSocketTosGuard(), 'ds-bot: socket type of service')

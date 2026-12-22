@@ -58,6 +58,7 @@ export function buildGrowPrompt({
   depth = 1,
   scope,
   context = '',
+  branchKnowledge = '',
   pathNodes = [],
   selectedNodes = [],
   userNote = '',
@@ -65,6 +66,7 @@ export function buildGrowPrompt({
   seenTitles = [],
   language,
   initialPrompt = '',
+  deepToolsEnabled = false,
 }) {
   const safeMode = ENVISAGER_MODES.includes(mode) ? mode : 'project'
   const system = [
@@ -79,9 +81,12 @@ export function buildGrowPrompt({
     '5. Keep each title concise and memorable (3–10 words / 6–18 Chinese characters).',
     '6. Keep each summary to 1 short sentence describing what the user would actually feel or get.',
     '7. Keep rationale to 1 short sentence explaining why this branch is worth exploring.',
-    '8. Output ONE raw JSON object only, with NO markdown prose around it:',
-    '{"bubbles":[{"title":"...","summary":"...","rationale":"...","ready":false}]}',
-    ...(language ? [`9. Write all bubble text in ${language}.`] : []),
+    ...(deepToolsEnabled
+      ? ['8. Tools are available. Before answering, verify relevant project files, git history, Living Wiki, or OpenWiki pages so directions reflect reality. Include optional "evidence": ["file or wiki ref"] per bubble.']
+      : []),
+    `${deepToolsEnabled ? '9' : '8'}. Output ONE raw JSON object only, with NO markdown prose around it:`,
+    `{"bubbles":[{"title":"...","summary":"...","rationale":"...","ready":false${deepToolsEnabled ? ',"evidence":["..."]' : ''}}]}`,
+    ...(language ? [`${deepToolsEnabled ? '10' : '9'}. Write all bubble text in ${language}.`] : []),
   ].join('\n')
 
   const parts = [
@@ -111,6 +116,9 @@ export function buildGrowPrompt({
     const lines = seenTitles.slice(-40).map(title => `- ${title}`)
     parts.push(`Already shown titles (do NOT repeat):\n${lines.join('\n')}`)
   }
+  if (branchKnowledge && branchKnowledge.trim() !== '') {
+    parts.push(branchKnowledge.trim())
+  }
   if (context && context.trim() !== '') {
     parts.push(`Project & memory context:\n${context.trim()}`)
   }
@@ -118,10 +126,13 @@ export function buildGrowPrompt({
   return { system, user: parts.join('\n\n') }
 }
 
-export function buildSynthesizePrompt({ tree, pathNodes = [], exclusions = [], userNote = '', language }) {
+export function buildSynthesizePrompt({ tree, pathNodes = [], exclusions = [], userNote = '', language, context = '', deepToolsEnabled = false }) {
   const system = [
     'You are Envisager. Synthesize the user\'s chosen Wish Tree path into a clear, actionable wish specification.',
-    'Keep it grounded in user-facing outcomes and include explicit exclusions as hard constraints.',
+    'Keep it grounded in user-facing outcomes, aligned with the project\'s existing architecture/decisions/OpenWiki, and include explicit exclusions as hard constraints.',
+    ...(deepToolsEnabled
+      ? ['Tools are available. Inspect relevant Living Wiki, OpenWiki, and source files if needed so scope and acceptance criteria do not conflict with existing architecture or decisions.']
+      : []),
     'Output ONE raw JSON object only, with NO surrounding prose:',
     '{"title":"...","wish":"...","experience":"...","scope":["..."],"excluded":["..."],"acceptance":["..."]}',
     '- title: crisp 2–6 word name (no punctuation suffix).',
@@ -147,6 +158,9 @@ export function buildSynthesizePrompt({ tree, pathNodes = [], exclusions = [], u
     const lines = exclusions.slice(-MAX_EXCLUSIONS_IN_PROMPT).map(item => (item.reason ? `- ${item.label} (${item.reason})` : `- ${item.label}`))
     parts.push(`Explicit exclusions (MUST appear in "excluded"):\n${lines.join('\n')}`)
   }
+  if (context && context.trim() !== '') {
+    parts.push(`Project, Living Wiki & OpenWiki context:\n${context.trim()}`)
+  }
   parts.push('Synthesize the wish specification JSON now.')
   return { system, user: parts.join('\n\n') }
 }
@@ -163,11 +177,15 @@ export function parseBubblesJson(raw) {
     if (item === null || typeof item !== 'object') continue
     const title = clip(item.title, MAX_TITLE_CHARS)
     if (title === '') continue
+    const evidence = Array.isArray(item.evidence)
+      ? item.evidence.map(e => clip(e, 140)).filter(Boolean).slice(0, 4)
+      : []
     bubbles.push({
       title,
       summary: clip(item.summary ?? item.description ?? '', MAX_SUMMARY_CHARS),
       rationale: clip(item.rationale ?? item.why ?? '', MAX_RATIONALE_CHARS),
       ready: item.ready === true,
+      ...(evidence.length > 0 ? { evidence } : {}),
     })
   }
   if (bubbles.length !== 5) {
@@ -213,7 +231,7 @@ export function parseSynthesisJson(raw, fallbackTitle = 'New Wish') {
   }
 }
 
-export function formatGoalBrief(spec, tree) {
+export function formatGoalBrief(spec, tree, { knowledgeAnchors = [] } = {}) {
   const lines = []
   const title = clip(spec?.title || tree?.title || 'Wish', MAX_TITLE_CHARS)
   const wish = clipMultiline(spec?.wish ?? '', 360)
@@ -238,6 +256,9 @@ export function formatGoalBrief(spec, tree) {
   if (experience && experience !== wish) optionalBlocks.push(`Expected experience:\n${experience}`)
   if (scope.length > 0) optionalBlocks.push(`In scope:\n${scope.slice(0, 8).map(x => `- ${x}`).join('\n')}`)
   if (acceptance.length > 0) optionalBlocks.push(`Acceptance criteria:\n${acceptance.slice(0, 8).map(x => `- ${x}`).join('\n')}`)
+  if (Array.isArray(knowledgeAnchors) && knowledgeAnchors.length > 0) {
+    optionalBlocks.push(`Knowledge anchors:\n${knowledgeAnchors.slice(0, 5).map(x => `- ${clip(x, 100)}`).join('\n')}`)
+  }
 
   let out = lines.join('\n\n')
   for (const block of optionalBlocks) {
@@ -253,7 +274,7 @@ export function formatGoalBrief(spec, tree) {
   return clipMultiline(out, MAX_BRIEF_CHARS)
 }
 
-export function formatPrototypePrompt(spec, tree) {
+export function formatPrototypePrompt(spec, tree, { knowledgeAnchors = [] } = {}) {
   const parts = [
     `Please build a standalone, interactive HTML prototype for this wish, and present it using \`open_canvas\` so I can preview it directly in the side panel.`,
     `# ${clip(spec?.title || tree?.title || 'Wish Prototype', MAX_TITLE_CHARS)}`,
@@ -269,6 +290,9 @@ export function formatPrototypePrompt(spec, tree) {
   }
   if (Array.isArray(spec?.acceptance) && spec.acceptance.length > 0) {
     parts.push(`**Things I want to try in the prototype**\n${spec.acceptance.map(x => `- ${x}`).join('\n')}`)
+  }
+  if (Array.isArray(knowledgeAnchors) && knowledgeAnchors.length > 0) {
+    parts.push(`**Knowledge anchors (use wiki_read / wiki_search if needed)**\n${knowledgeAnchors.slice(0, 5).map(x => `- ${clip(x, 120)}`).join('\n')}`)
   }
   parts.push('Keep it self-contained in one HTML file (mock data is fine), make it feel real and clickable, and do not modify existing production code unless needed to save the prototype file.')
   return parts.join('\n\n')

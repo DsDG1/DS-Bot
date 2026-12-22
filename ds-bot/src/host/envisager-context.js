@@ -5,6 +5,7 @@ import { execFile as execFileCb } from 'node:child_process'
 import { lstat, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import { openWikiPromptBlock, searchOpenWiki } from './openwiki.js'
 
 const execFile = promisify(execFileCb)
 
@@ -16,7 +17,8 @@ const MAX_TREE_ENTRIES = 80
 const MAX_DOC_CHARS = 2_400
 const MAX_MEMORY_CHARS = 2_400
 const MAX_GIT_CHARS = 1_400
-const MAX_TOTAL_CHARS = 12_000
+const MAX_OPENWIKI_CHARS = 1_500
+const MAX_TOTAL_CHARS = 13_500
 const GIT_TIMEOUT_MS = 3_000
 const DOC_FILES = ['README.md', 'README.zh.md', 'AGENTS.md']
 
@@ -232,6 +234,9 @@ async function readMemoryExcerpt(rt, resolvedScope) {
 
 export async function collectProjectContext(rt, resolvedScope, exclusions = []) {
   const sections = []
+  const matchedProject = resolvedScope.projectId
+    ? rt.projectGet?.(resolvedScope.projectId)
+    : (resolvedScope.workDir ? rt.projectForWorkDir?.(resolvedScope.workDir) : undefined)
 
   if (resolvedScope.workDir) {
     const [tree, docs, gitLog] = await Promise.all([
@@ -245,12 +250,20 @@ export async function collectProjectContext(rt, resolvedScope, exclusions = []) 
     if (gitLog) sections.push(`## Recent git commits\n${gitLog}`)
   }
 
+  const managedDir = matchedProject?.id ? rt.wikiManagedOpenWikiDir?.(matchedProject.id) : undefined
+  const openwikiRoots = [resolvedScope.workDir, matchedProject?.rootDir]
+    .filter((dir, index, list) => typeof dir === 'string' && dir !== '' && list.indexOf(dir) === index)
+  for (const root of openwikiRoots) {
+    const block = openWikiPromptBlock(root, { maxChars: MAX_OPENWIKI_CHARS, now: Date.now(), managedDir })
+    if (block) {
+      sections.push(block)
+      break
+    }
+  }
+
   const memory = await readMemoryExcerpt(rt, resolvedScope)
   if (memory) sections.push(`## Relevant memory\n${memory}`)
 
-  const matchedProject = resolvedScope.projectId
-    ? rt.projectGet?.(resolvedScope.projectId)
-    : (resolvedScope.workDir ? rt.projectForWorkDir?.(resolvedScope.workDir) : undefined)
   if (typeof rt.wikiReadDoc === 'function') {
     const personal = await rt.wikiReadDoc({ scope: 'personal' }).catch(() => null)
     if (personal?.content?.trim()) {
@@ -295,4 +308,64 @@ export async function collectProjectContext(rt, resolvedScope, exclusions = []) 
   }
 
   return clip(sections.join('\n\n'), MAX_TOTAL_CHARS)
+}
+
+/**
+ * Retrieve targeted Living Wiki + OpenWiki excerpts matching terms from the
+ * currently selected wish branch so fast `grow`/`reroll` steps stay grounded.
+ */
+export async function collectBranchKnowledge(rt, resolvedScope, queryText = '', { maxChars = 1_600 } = {}) {
+  const rawTerms = String(queryText ?? '')
+    .replace(/[^\p{L}\p{N}_-]+/gu, ' ')
+    .split(/\s+/)
+    .map(token => token.trim())
+    .filter(token => token.length >= 2)
+  if (rawTerms.length === 0) return ''
+
+  const terms = [...new Set(rawTerms)].slice(0, 5)
+  const matchedProject = resolvedScope?.projectId
+    ? rt.projectGet?.(resolvedScope.projectId)
+    : (resolvedScope?.workDir ? rt.projectForWorkDir?.(resolvedScope.workDir) : undefined)
+  const managedDir = matchedProject?.id ? rt.wikiManagedOpenWikiDir?.(matchedProject.id) : undefined
+  const snippets = []
+  const seen = new Set()
+  let used = 0
+
+  const addSnippet = (label, snippet) => {
+    const clean = clip(snippet, 260)
+    const key = `${label}::${clean.toLowerCase()}`
+    if (!clean || seen.has(key) || used >= maxChars) return
+    const line = `- [${label}] ${clean}`
+    if (used + line.length + 1 > maxChars) return
+    seen.add(key)
+    snippets.push(line)
+    used += line.length + 1
+  }
+
+  for (const term of terms) {
+    if (used >= maxChars) break
+    if (typeof rt.wikiSearch === 'function') {
+      const res = await rt.wikiSearch({
+        query: term,
+        ...(matchedProject?.id ? { projectId: matchedProject.id } : {}),
+      }).catch(() => ({ hits: [] }))
+      for (const hit of Array.isArray(res?.hits) ? res.hits.slice(0, 3) : []) {
+        addSnippet(hit.label ?? hit.docKey ?? 'wiki', hit.snippet ?? '')
+      }
+    } else if (resolvedScope?.workDir || managedDir) {
+      const hits = searchOpenWiki(resolvedScope?.workDir ?? '', {
+        query: term,
+        projectId: matchedProject?.id,
+        limit: 3,
+        managedDir,
+      })
+      for (const hit of hits) {
+        addSnippet(`OpenWiki: ${hit.title ?? hit.path}`, hit.snippet ?? '')
+      }
+    }
+  }
+
+  return snippets.length > 0
+    ? `## Relevant knowledge hits for this branch\n${snippets.join('\n')}`
+    : ''
 }

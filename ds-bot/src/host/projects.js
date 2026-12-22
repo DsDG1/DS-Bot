@@ -581,6 +581,7 @@ export function install(rt) {
         delete meta[safeId]
         await persistMeta()
       }
+      await rt.pruneDeletedHarnessProject?.(safeId)
       return { deleted: safeId, projects: projectsList() }
     })
   }

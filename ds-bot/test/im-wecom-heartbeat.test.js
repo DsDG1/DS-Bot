@@ -259,7 +259,9 @@ test('a late ping receipt clears only up to itself: newer in-flight ping stays t
       return 'silent'
     },
   })
-  const { warnings, readyCount } = connectTo(gateway, t)
+  // A wider tick keeps the real-timer race out: the late receipt queued behind
+  // load must be processed before the next tick examines unansweredPings.
+  const { warnings, readyCount } = connectTo(gateway, t, { heartbeatIntervalMs: 500 })
   assert.ok(await until(() => gateway.connections[0]?.closed === true), 'ping #2 still counted as unanswered so ping #3 triggers reconnect')
   assert.equal(gateway.pings(1).length, 3, 'ping #1 cleared, ping #2 + #3 unanswered trigger drop on tick 4')
   assert.ok(warnings.some(line => /heartbeat refused: late refusal on ping 2/.test(line)), warnings.join('\n'))

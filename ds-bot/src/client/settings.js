@@ -195,6 +195,17 @@ export function GeneralPage({ roster, actions, run, dsh, openAdvanced = 0 }) {
           wide: true, disabled: readOnly,
         }),
         prefs.defaultBotPreset ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: readOnly, onClick: () => run(actions.setPrefs({ defaultBotPreset: null })) }, t('Reset')) : null),
+      h(SetRow, {
+        label: t('Require approval for Main Bot project assignment'),
+        hint: t('Ask for confirmation before the Main Bot creates or assigns Harness projects or dispatches Harness coding tasks. Turn off to trust the Main Bot directly.'),
+        settingId: 'project-assign-approval',
+      },
+      h(Switch, {
+        label: t('Require approval for Main Bot project assignment'),
+        on: prefs.requireProjectAssignApproval !== false,
+        disabled: readOnly,
+        onChange: requireProjectAssignApproval => run(actions.setPrefs({ requireProjectAssignApproval })),
+      })),
       ...newBotDsh.map(id => dshItem(dsh, id))),
     h(SetSection, { key: 'basics', title: t('Basics') },
       basicDsh.includes('language') ? dshItem(dsh, 'language') : null,

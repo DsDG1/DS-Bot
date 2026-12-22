@@ -28,11 +28,15 @@ export const BROWSER_ALLOWED = new Set([
   'folders', 'folder-list', 'folder-mkdir', 'team-workspace',
   'schedules', 'schedule-create', 'schedule-delete', 'schedule-pause',
   'memory-view', 'memory-ask', 'memory-add', 'memory-edit', 'memory-forget',
+  // Async Deep-Dive Harness runs
+  'harness-runs', 'harness-run', 'harness-cancel',
+  // Bot <-> DeepSeek Harness L3 bridge
+  'harness-projects-status', 'harness-project-create', 'harness-assign', 'harness-tasks', 'harness-task-cancel',
   // Envisager wish tree
   'envisager-state', 'envisager-tree', 'envisager-config', 'envisager-start',
   'envisager-grow', 'envisager-reroll', 'envisager-exclude', 'envisager-unexclude',
   'envisager-save', 'envisager-synthesize', 'envisager-update-synthesis',
-  'envisager-dispatch', 'envisager-delete',
+  'envisager-promote-wiki', 'envisager-dispatch', 'envisager-delete',
   // Ephemeral lifecycle and room archiving
   'ephemeral-wrap-up', 'ephemeral-archive-room', 'ephemeral-reports',
   // Projects & Living Wiki
@@ -40,6 +44,7 @@ export const BROWSER_ALLOWED = new Set([
   'wiki-state', 'wiki-read', 'wiki-search', 'wiki-journal', 'wiki-write',
   'wiki-revert', 'wiki-negative-add', 'wiki-negative-remove',
   'wiki-proposal-answer', 'wiki-clear-cache',
+  'wiki-openwiki-scan', 'wiki-openwiki-sync', 'wiki-openwiki-config', 'wiki-openwiki-import-personal',
   // Proactive inspector, outsider review, idle pool, and self-maintenance
   'proactive-state', 'proactive-config', 'proactive-inspect', 'proactive-outsider',
   'proactive-finding-act', 'proactive-finding-delete', 'proactive-clear-dismissed',

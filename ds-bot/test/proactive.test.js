@@ -321,6 +321,70 @@ test('proactive config merges per-project inspections and rejects concurrent exp
   assert.equal(finished.task.status, 'done')
 })
 
+test('proactiveRunInspection supports multi-step tool calls, evidence capture, and async runs', async () => {
+  const home = await makeTempDir('ds-bot-pr-deep-home-')
+  const projRoot = await makeTempDir('ds-bot-pr-deep-proj-')
+  await writeFile(join(projRoot, 'README.md'), '# Deep Project\n')
+  await writeFile(join(projRoot, 'app.js'), 'export function broken() { return 42 }\n')
+  const { install: installDeepHarness } = await import('../src/host/deep-harness.js')
+
+  let turn = 0
+  const { rt } = makeFakeRt(home, projRoot)
+  installDeepHarness(rt)
+  rt.assembleLlm = async () => {
+    turn += 1
+    if (turn === 1) {
+      return {
+        finish: { kind: 'stop' },
+        blocks: () => [{
+          type: 'tool-call',
+          id: 'c1',
+          name: 'read_file',
+          arguments: JSON.stringify({ path: 'app.js' }),
+        }],
+      }
+    }
+    return {
+      finish: { kind: 'stop' },
+      blocks: () => [{
+        type: 'text',
+        text: JSON.stringify({
+          hasFindings: true,
+          findings: [{
+            kind: 'inspection',
+            severity: 'warn',
+            title: 'Placeholder function found',
+            summary: 'app.js contains a stubbed broken() function',
+            details: 'Verified via read_file.',
+            evidence: ['app.js:1'],
+          }],
+        }),
+      }],
+    }
+  }
+
+  const { project } = await rt.projectCreate({ name: 'DeepApp', rootDir: projRoot })
+  const started = await rt.proactiveRunInspection({ projectId: project.id, checks: ['bugs'], async: true })
+  assert.equal(started.async, true)
+  assert.ok(started.runId)
+
+  let run
+  for (let i = 0; i < 60; i += 1) {
+    const view = await rt.harnessGetRun(started.runId)
+    if (view.run.status !== 'running') { run = view.run; break }
+    await new Promise(r => setTimeout(r, 15))
+  }
+  assert.equal(run?.status, 'completed')
+  assert.equal(run?.steps.length, 1)
+  assert.equal(run?.steps[0].tool, 'read_file')
+
+  const st = await rt.proactiveState()
+  assert.equal(st.findings.length, 1)
+  assert.equal(st.findings[0].runId, started.runId)
+  assert.equal(st.findings[0].toolCallCount, 1)
+  assert.deepEqual(st.findings[0].evidence, ['app.js:1'])
+})
+
 test('proactiveRoutes marks read-only vs mutating endpoints properly', () => {
   const routes = proactiveRoutes({ load: async () => {} })
   assert.equal(Object.keys(routes).length, 12)

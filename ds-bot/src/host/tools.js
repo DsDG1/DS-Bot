@@ -1484,6 +1484,7 @@ export function install(rt) {
       model: { type: 'string', description: 'Model the Bot runs on, as provider/model or a model id. Only when the user names one; otherwise the team default model from DS Bot settings, or the model you run on.' },
       effort: { type: 'string', description: 'Thinking level for the model, as list_bot_models shows it. Only when the user names one.' },
       work_dir: WORK_DIR_PARAM,
+      projects: { type: 'array', items: { type: 'string' }, description: 'DeepSeek Harness project names or IDs to assign to this Bot (Main Bot only).' },
       section: SECTION_PARAM,
       avatar: AVATAR_PARAM,
       ephemeral: { type: 'boolean', description: 'Mark this Bot as a task-scoped temporary worker that collapses in the sidebar and recycles automatically when its group Goal finishes.' },
@@ -1528,7 +1529,12 @@ export function install(rt) {
         const routedModel = ephemeral?.role && !args.model ? rt.modelForRole?.(ephemeral.role) : undefined
         const fallbackModels = [routedModel, state.prefs.defaultBotModel, creator?.model].filter(Boolean)
         const bot = await rt.createBot({ name: args.name, role: args.role, instructions: args.instructions, brief: args.brief, avatar: avatar === undefined ? undefined : { image: avatar }, model: args.model ?? routedModel, fallbackModels, workDir, effort: args.effort, section: args.section, createdBy: creator?.id, ...(ephemeral ? { ephemeral } : {}) })
-        return `Created ${bot.name}${workDir ? `, working in ${workDir}` : ''}${ephemeral ? ' (temporary worker)' : ''}. It is greeting the user now.`
+        let assignedNote = ''
+        if (Array.isArray(args.projects) && args.projects.length > 0 && typeof rt.assignHarnessProjects === 'function') {
+          const assigned = await rt.assignHarnessProjects({ targetType: 'bot', targetId: bot.id, projectIds: args.projects, mode: 'replace' }, { actorId: creator?.id, exec })
+          assignedNote = assigned.assignedProjects.length > 0 ? ` Assigned projects: ${assigned.assignedProjects.map(p => p.name).join(', ')}.` : ''
+        }
+        return `Created ${bot.name}${workDir ? `, working in ${workDir}` : ''}${ephemeral ? ' (temporary worker)' : ''}.${assignedNote} It is greeting the user now.`
       } catch (error) {
         return `Could not create the Bot: ${error.message}`
       }
@@ -1549,6 +1555,7 @@ export function install(rt) {
       effort: { type: 'string', description: 'Thinking level for the Bot\'s model, as list_bot_models shows; an empty string returns to the model\'s default' },
       work_dir: { ...WORK_DIR_PARAM, description: `${WORK_DIR_PARAM.description}; an empty string returns it to the team workspace` },
       extra_dirs: EXTRA_DIRS_PARAM,
+      projects: { type: 'array', items: { type: 'string' }, description: 'DeepSeek Harness project names or IDs to assign (replaces list; Main Bot only).' },
       section: { ...SECTION_PARAM, description: `${SECTION_PARAM.description}; an empty string removes the Bot from its section (Main Bot only)` },
     },
     output,
@@ -1560,6 +1567,9 @@ export function install(rt) {
       const bot = args.bot ? rt.findBot(args.bot) : caller
       if (bot === undefined) return `No Bot named ${args.bot}.`
       if (bot.id !== caller.id && !rt.isMain(self)) return 'Only a Main Bot can change another Bot. Leave out bot to change yourself, or ask a Main Bot with delegate_work.'
+      if (!rt.isMain(self) && (args.work_dir !== undefined || args.extra_dirs !== undefined || args.projects !== undefined)) {
+        return 'Only the user or a Main Bot can assign or change working folders and Harness projects.'
+      }
       const badRole = roleProblem(args.role)
       if (badRole) return `Could not update the Bot: ${badRole} Nothing was changed.`
       try {
@@ -1607,9 +1617,14 @@ export function install(rt) {
             hygieneNote = ` Note: ${next.name} still has ${hints.join(' and ')} from before this change; review or detach any that no longer fit.`
           }
         }
-        if (!moving) return `Updated ${next.name}.${extras}${hygieneNote}`
+        let assignedNote = ''
+        if (Array.isArray(args.projects) && typeof rt.assignHarnessProjects === 'function') {
+          const assigned = await rt.assignHarnessProjects({ targetType: 'bot', targetId: next.id, projectIds: args.projects, mode: 'replace' }, { actorId: self, exec })
+          assignedNote = assigned.assignedProjects.length > 0 ? ` Assigned projects: ${assigned.assignedProjects.map(p => p.name).join(', ')}.` : ' Cleared assigned projects.'
+        }
+        if (!moving) return `Updated ${next.name}.${extras}${assignedNote}${hygieneNote}`
         const folder = workDir ?? 'the team workspace'
-        return bot.id === caller.id ? `Updated ${next.name}. From your next step on, you work in ${folder}.${extras}${hygieneNote}` : `Updated ${next.name}. It now works in ${folder}.${extras}${hygieneNote}`
+        return bot.id === caller.id ? `Updated ${next.name}. From your next step on, you work in ${folder}.${extras}${assignedNote}${hygieneNote}` : `Updated ${next.name}. It now works in ${folder}.${extras}${assignedNote}${hygieneNote}`
       } catch (error) {
         return `Could not update the Bot: ${error.message}`
       }
@@ -1633,6 +1648,9 @@ export function install(rt) {
       if (within(target, await rt.real(dir))) return next()
     }
     if (room?.workDir) throw new Error(`Every member of "${room.name}" works in ${room.workDir} here, so you stay inside it. The user or a Main Bot can change the group's folder.`)
+    if (!rt.isMain(bot.id)) {
+      throw new Error('Only the user or a Main Bot can assign or change your working folder or Harness project.')
+    }
     const readOnly = rt.readOnly()
     if (readOnly !== undefined) throw new Error(`Your working folder cannot change now: ${readOnly}`)
     if (unquote(target) !== target) throw new Error(`${JSON.stringify(target)} cannot be a working folder: its name starts or ends with a space or a quote mark.`)
@@ -1756,6 +1774,7 @@ export function install(rt) {
       avatar: { ...AVATAR_PARAM, description: `${AVATAR_PARAM.description} Optional; without one the group shows its members.` },
       admin: { type: 'string', description: 'Member who leads the group; defaults to you' },
       mode: MODE_PARAM,
+      projects: { type: 'array', items: { type: 'string' }, description: 'DeepSeek Harness project names or IDs to assign to this group (Main Bot only).' },
       section: SECTION_PARAM,
     },
     output,
@@ -1774,7 +1793,12 @@ export function install(rt) {
         const photo = given === '' ? undefined : { image: await readPhoto(given, exec) }
         const room = await rt.createRoom({ members, name: args.name, avatar: photo, notice: args.notice, mode: args.mode, admin: admin.id, section: args.section, createdBy: self })
         if (!hadRooms) rt.refreshToolScopeForSession?.(exec.agent?.id)
-        return `Created group "${room.name}" with ${room.members.map(id => rt.botOf(id).name).join(', ')}. ${admin.id === self ? 'You are' : `${admin.name} is`} its admin. It is in the user's sidebar; use post_to_group to start a discussion there.`
+        let assignedNote = ''
+        if (Array.isArray(args.projects) && args.projects.length > 0 && typeof rt.assignHarnessProjects === 'function') {
+          const assigned = await rt.assignHarnessProjects({ targetType: 'room', targetId: room.id, projectIds: args.projects, mode: 'replace' }, { actorId: self, exec })
+          assignedNote = assigned.assignedProjects.length > 0 ? ` Assigned projects: ${assigned.assignedProjects.map(p => p.name).join(', ')}.` : ''
+        }
+        return `Created group "${room.name}" with ${room.members.map(id => rt.botOf(id).name).join(', ')}. ${admin.id === self ? 'You are' : `${admin.name} is`} its admin.${assignedNote} It is in the user's sidebar; use post_to_group to start a discussion there.`
       } catch (error) {
         return `Could not create the group: ${error.message}`
       }
@@ -1795,6 +1819,7 @@ export function install(rt) {
       mode: MODE_PARAM,
       work_dir: { ...WORK_DIR_PARAM, description: `${WORK_DIR_PARAM.description}. Every member works there in this group; an empty string lets each member work in its own folder again (Main Bots only)` },
       extra_dirs: { ...EXTRA_DIRS_PARAM, description: `${EXTRA_DIRS_PARAM.description}. Every member also works there in this group (Main Bots only)` },
+      projects: { type: 'array', items: { type: 'string' }, description: 'DeepSeek Harness project names or IDs to assign to this group (replaces list; Main Bots only).' },
       section: { ...SECTION_PARAM, description: `${SECTION_PARAM.description}; an empty string removes the group from its section (Main Bots only)` },
     },
     output,
@@ -1871,6 +1896,11 @@ export function install(rt) {
           ...(extraDirs === undefined ? {} : { extraDirs }),
           ...(photo === undefined ? {} : { avatar: photo }),
         }, self)
+        if (Array.isArray(args.projects) && typeof rt.assignHarnessProjects === 'function') {
+          if (!rt.isMain(self)) return `Only a Main Bot can assign Harness projects to "${room.name}".`
+          const assigned = await rt.assignHarnessProjects({ targetType: 'room', targetId: room.id, projectIds: args.projects, mode: 'replace' }, { actorId: self, exec })
+          changes.push(assigned.assignedProjects.length > 0 ? `assigned projects: ${assigned.assignedProjects.map(p => p.name).join(', ')}` : 'cleared assigned projects')
+        }
         return changes.length === 0 ? `Nothing changed in "${next.name}".` : `Updated "${next.name}": ${changes.join('; ')}.`
       } catch (failure) {
         return `Could not update "${room.name}": ${failure.message}`

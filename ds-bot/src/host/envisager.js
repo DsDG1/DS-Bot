@@ -3,11 +3,12 @@
 // upstream sync stays clean. Uses an independent auxiliary model configuration
 // (never modifies the Main Bot's model or pollutes ordinary chat history).
 import { randomUUID } from 'node:crypto'
-import { unlink } from 'node:fs/promises'
+import { readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ROOM_MAX_MEMBERS, ROOM_NAME_MAX } from './constants.js'
 import { stableCacheKey } from './cache-key.js'
-import { collectProjectContext, matchingExclusions, persistentMainBotId, resolveScope } from './envisager-context.js'
+import { createProjectHarnessTools, runDeepHarness } from './deep-harness.js'
+import { collectBranchKnowledge, collectProjectContext, matchingExclusions, persistentMainBotId, resolveScope } from './envisager-context.js'
 import {
   ENVISAGER_MODES,
   buildGrowPrompt,
@@ -18,6 +19,7 @@ import {
   parseSynthesisJson,
 } from './envisager-prompt.js'
 import { isLocalAgentRoute } from './local-agents/engines.js'
+import { localRetentionPolicy } from './local-retention.js'
 import {
   clipText as clip,
   createWriteQueue,
@@ -26,6 +28,7 @@ import {
   writeJsonAtomic,
 } from './local-store.js'
 import { assembleLlmStream } from './models.js'
+import { readOpenWikiDigest } from './openwiki.js'
 import { splitRef, stripReasoning, unquote } from './text.js'
 
 const MODEL_TIMEOUT_MS = 120_000
@@ -178,6 +181,8 @@ export function envisagerRoutes(rt) {
           scope: body.scope,
           prompt: body.prompt,
           language: body.language,
+          deep: body.deep === undefined ? undefined : Boolean(body.deep),
+          async: body.async === true,
         })
       },
     },
@@ -190,6 +195,8 @@ export function envisagerRoutes(rt) {
           parentIds: Array.isArray(body.parentIds) ? body.parentIds.map(String) : [],
           userNote: body.userNote,
           language: body.language,
+          deep: body.deep === true,
+          async: body.async === true,
         })
       },
     },
@@ -202,6 +209,8 @@ export function envisagerRoutes(rt) {
           parentIds: Array.isArray(body.parentIds) ? body.parentIds.map(String) : [],
           userNote: body.userNote,
           language: body.language,
+          deep: body.deep === true,
+          async: body.async === true,
         })
       },
     },
@@ -244,6 +253,19 @@ export function envisagerRoutes(rt) {
           nodeId: typeof body.nodeId === 'string' && body.nodeId ? body.nodeId : undefined,
           userNote: body.userNote,
           language: body.language,
+          deep: body.deep === undefined ? undefined : Boolean(body.deep),
+          async: body.async === true,
+        })
+      },
+    },
+    'envisager-promote-wiki': {
+      readOnly: false,
+      handler: async ({ body }) => {
+        await requireReady()
+        return rt.envisagerPromoteToWiki({
+          treeId: String(body.treeId ?? ''),
+          nodeId: typeof body.nodeId === 'string' && body.nodeId ? body.nodeId : undefined,
+          docKey: typeof body.docKey === 'string' && body.docKey ? body.docKey : 'decisions',
         })
       },
     },
@@ -414,7 +436,7 @@ export function install(rt) {
     throw lastError ?? new Error('Model call failed')
   }
 
-  async function callAndParse({ system, user }, parseFn, cacheTag) {
+  async function callWithOptionalHarness({ system, user }, parseFn, cacheTag, { scope, deep = false, maxSteps = 5, runCtx, signal } = {}) {
     const modelRef = await resolveModelRef()
     const route = splitRef(modelRef)
     if (!route.provider || !route.model) throw badRequest('Invalid Envisager model route')
@@ -430,19 +452,68 @@ export function install(rt) {
       return first
     }
 
-    const firstRaw = await oneShotText(route, system, user, cacheTag)
+    if (deep) {
+      const matchedProject = scope?.projectId
+        ? rt.projectGet?.(scope.projectId)
+        : (scope?.workDir ? rt.projectForWorkDir?.(scope.workDir) : undefined)
+      const tools = createProjectHarnessTools(rt, {
+        projectId: matchedProject?.id,
+        workDir: scope?.workDir ?? matchedProject?.rootDir,
+        profile: 'project-readonly',
+        allowPropose: false,
+      })
+      const harnessRes = await runDeepHarness(rt, {
+        route,
+        system,
+        user,
+        tools,
+        maxSteps,
+        maxTokens: DEFAULT_MAX_TOKENS,
+        cacheTag,
+        signal,
+        runCtx,
+      })
+      const firstResult = tryParse(harnessRes.text)
+      if (firstResult.ok) {
+        return {
+          value: firstResult.value,
+          modelRef,
+          toolCallCount: harnessRes.toolCallCount,
+          evidence: harnessRes.evidence,
+        }
+      }
+      const retryRaw = await oneShotText(
+        route,
+        system,
+        `${user}\n\nYour previous reply was invalid (${firstResult.error}). Respond with ONE valid JSON object matching the exact schema and nothing else.`,
+        `${cacheTag}-retry`,
+        signal,
+      )
+      const retryResult = tryParse(retryRaw)
+      if (retryResult.ok) {
+        return {
+          value: retryResult.value,
+          modelRef,
+          toolCallCount: harnessRes.toolCallCount,
+          evidence: harnessRes.evidence,
+        }
+      }
+      throw badRequest(`Envisager failed to parse model response: ${retryResult.error}`, 'bot/model-output')
+    }
+
+    const firstRaw = await oneShotText(route, system, user, cacheTag, signal)
     const firstResult = tryParse(firstRaw)
-    if (firstResult.ok) return { value: firstResult.value, modelRef }
+    if (firstResult.ok) return { value: firstResult.value, modelRef, toolCallCount: 0, evidence: [] }
 
     const retryUser = `${user}\n\nYour previous reply was invalid (${firstResult.error}). Respond with ONE valid JSON object matching the exact schema and nothing else.`
-    const retryRaw = await oneShotText(route, system, retryUser, `${cacheTag}-retry`)
+    const retryRaw = await oneShotText(route, system, retryUser, `${cacheTag}-retry`, signal)
     const retryResult = tryParse(retryRaw)
-    if (retryResult.ok) return { value: retryResult.value, modelRef }
+    if (retryResult.ok) return { value: retryResult.value, modelRef, toolCallCount: 0, evidence: [] }
 
     throw badRequest(`Envisager failed to parse model response: ${retryResult.error}`, 'bot/model-output')
   }
 
-  function appendBatch(tree, parentIds, depth, bubbles, userNote) {
+  function appendBatch(tree, parentIds, depth, bubbles, userNote, meta = {}) {
     const now = Date.now()
     const key = parentKeyOf(parentIds)
     const existingBatch = tree.batches?.[key]
@@ -463,6 +534,7 @@ export function install(rt) {
         summary: bubble.summary,
         rationale: bubble.rationale,
         ready: bubble.ready === true,
+        ...(Array.isArray(bubble.evidence) && bubble.evidence.length > 0 ? { evidence: bubble.evidence } : {}),
         status: 'active',
         saved: false,
         createdAt: now,
@@ -477,10 +549,26 @@ export function install(rt) {
       seenTitles: [...seen].slice(-80),
       rerollCount: existingBatch ? (existingBatch.rerollCount ?? 0) + 1 : 0,
       ...(userNote ? { userNote } : {}),
+      ...(meta.runId ? { runId: meta.runId } : {}),
+      ...(Number.isFinite(meta.toolCallCount) && meta.toolCallCount > 0 ? { toolCallCount: meta.toolCallCount } : {}),
       updatedAt: now,
     }
     tree.updatedAt = now
     return newIds
+  }
+
+  function projectKnowledgeSummary(proj) {
+    if (!proj) return undefined
+    const managedDir = rt.wikiManagedOpenWikiDir?.(proj.id)
+    const digest = proj.rootDir || managedDir
+      ? readOpenWikiDigest(proj.rootDir ?? '', { now: Date.now(), maxPages: 40, managedDir })
+      : { detected: false, pageCount: 0, staleCount: 0, source: null }
+    return {
+      hasOpenWiki: Boolean(digest.detected),
+      openwikiSource: digest.source ?? null,
+      openwikiPageCount: digest.pageCount ?? 0,
+      staleCount: digest.staleCount ?? 0,
+    }
   }
 
   function scopeOptions() {
@@ -507,8 +595,22 @@ export function install(rt) {
       name: proj.name,
       rootDir: proj.rootDir,
       vision: proj.vision ?? '',
+      wikiSummary: projectKnowledgeSummary(proj),
     }))
     return { projects, bots, rooms }
+  }
+
+  async function envisagerListForProject(projectId, rootDir) {
+    const index = await readIndex()
+    const targetPid = typeof projectId === 'string' && projectId.trim() ? projectId.trim() : ''
+    const targetDir = typeof rootDir === 'string' && rootDir.trim() ? rootDir.trim() : ''
+    return index.trees.filter(entry => {
+      const scope = entry?.scope
+      if (!scope) return false
+      if (targetPid && scope.projectId === targetPid) return true
+      if (targetDir && scope.workDir === targetDir) return true
+      return false
+    })
   }
 
   async function envisagerState() {
@@ -557,133 +659,181 @@ export function install(rt) {
     return { tree, summary: summarizeTree(tree) }
   }
 
-  async function envisagerStart({ mode = 'project', scope = { kind: 'blank' }, prompt = '', language } = {}) {
+  async function envisagerStart({ mode = 'project', scope = { kind: 'blank' }, prompt = '', language, deep, async: runAsync = false } = {}) {
     const safeMode = ENVISAGER_MODES.includes(mode) ? mode : 'project'
     const resolvedScope = resolveScope(rt, scope)
     const initialPrompt = clip(prompt, MAX_PROMPT_CHARS)
     if ((safeMode === 'complaint' || safeMode === 'goal') && initialPrompt === '') {
       throw badRequest(safeMode === 'complaint' ? 'Write what is frustrating you first' : 'Write the goal you want to reach first')
     }
-    const exclusions = await readExclusions()
-    const matchedExclusions = matchingExclusions(exclusions, resolvedScope.scopeKey)
-    const context = await collectProjectContext(rt, resolvedScope, exclusions)
-    const treeId = makeId('wish')
-    const now = Date.now()
-    const rootTitle = initialPrompt
-      ? clip(initialPrompt.split('\n')[0], 60)
-      : (resolvedScope.kind === 'blank' ? 'Open Wish' : resolvedScope.label)
+    const useDeep = deep !== undefined ? Boolean(deep) : Boolean(resolvedScope.workDir || resolvedScope.projectId)
 
-    const growPrompt = buildGrowPrompt({
-      mode: safeMode,
-      depth: 1,
-      scope: resolvedScope,
-      context,
-      pathNodes: [],
-      selectedNodes: [],
-      userNote: '',
-      exclusions: matchedExclusions,
-      seenTitles: [],
-      language,
-      initialPrompt,
-    })
-    const { value: bubbles, modelRef } = await callAndParse(growPrompt, parseBubblesJson, `${treeId}:root`)
+    const executeStart = async (runCtx) => {
+      const exclusions = await readExclusions()
+      const matchedExclusions = matchingExclusions(exclusions, resolvedScope.scopeKey)
+      const context = await collectProjectContext(rt, resolvedScope, exclusions)
+      const treeId = makeId('wish')
+      const now = Date.now()
+      const rootTitle = initialPrompt
+        ? clip(initialPrompt.split('\n')[0], 60)
+        : (resolvedScope.kind === 'blank' ? 'Open Wish' : resolvedScope.label)
 
-    const tree = {
-      id: treeId,
-      title: rootTitle,
-      mode: safeMode,
-      initialPrompt,
-      scope: resolvedScope,
-      modelRef,
-      rootId: 'n0',
-      activeNodeId: 'n0',
-      saved: false,
-      nodes: {
-        n0: {
-          id: 'n0',
-          parentIds: [],
-          parentKey: '',
-          depth: 0,
-          title: rootTitle,
-          summary: initialPrompt,
-          rationale: '',
-          ready: false,
-          status: 'active',
-          saved: false,
-          createdAt: now,
+      const growPrompt = buildGrowPrompt({
+        mode: safeMode,
+        depth: 1,
+        scope: resolvedScope,
+        context,
+        pathNodes: [],
+        selectedNodes: [],
+        userNote: '',
+        exclusions: matchedExclusions,
+        seenTitles: [],
+        language,
+        initialPrompt,
+        deepToolsEnabled: useDeep,
+      })
+      const { value: bubbles, modelRef, toolCallCount } = await callWithOptionalHarness(
+        growPrompt,
+        parseBubblesJson,
+        `${treeId}:root`,
+        { scope: resolvedScope, deep: useDeep, maxSteps: 6, runCtx, signal: runCtx?.signal },
+      )
+
+      const tree = {
+        id: treeId,
+        title: rootTitle,
+        mode: safeMode,
+        initialPrompt,
+        scope: resolvedScope,
+        modelRef,
+        rootId: 'n0',
+        activeNodeId: 'n0',
+        saved: false,
+        ...(runCtx?.runId ? { rootRunId: runCtx.runId } : {}),
+        ...(toolCallCount > 0 ? { toolCallCount } : {}),
+        nodes: {
+          n0: {
+            id: 'n0',
+            parentIds: [],
+            parentKey: '',
+            depth: 0,
+            title: rootTitle,
+            summary: initialPrompt,
+            rationale: '',
+            ready: false,
+            status: 'active',
+            saved: false,
+            createdAt: now,
+          },
         },
-      },
-      batches: {},
-      createdAt: now,
-      updatedAt: now,
-    }
-    appendBatch(tree, ['n0'], 1, bubbles, '')
+        batches: {},
+        createdAt: now,
+        updatedAt: now,
+      }
+      appendBatch(tree, ['n0'], 1, bubbles, '', { runId: runCtx?.runId, toolCallCount })
 
-    const summary = await serialized(() => writeTreeAndIndex(tree))
-    return { tree, summary }
+      const summary = await serialized(() => writeTreeAndIndex(tree))
+      return { tree, summary }
+    }
+
+    if (runAsync && typeof rt.harnessStartAsync === 'function') {
+      const started = await rt.harnessStartAsync({
+        kind: 'envisager-start',
+        title: `Wish Tree: ${resolvedScope.label}`,
+        projectId: resolvedScope.projectId,
+        scopeKey: resolvedScope.scopeKey,
+        meta: { mode: safeMode, deep: useDeep },
+        execute: executeStart,
+      })
+      return { async: true, runId: started.runId, run: started.run }
+    }
+    return executeStart(undefined)
   }
 
-  async function growOrReroll({ treeId, parentIds, userNote = '', language }, { reroll = false } = {}) {
+  async function growOrReroll({ treeId, parentIds, userNote = '', language, deep = false, async: runAsync = false }, { reroll = false } = {}) {
     const tree = await readTree(treeId)
     const uniqueParents = [...new Set((parentIds ?? []).filter(id => typeof id === 'string' && tree.nodes[id]))]
     if (uniqueParents.length === 0) throw badRequest('Select at least one node first')
 
-    const selectedNodes = uniqueParents.map(id => tree.nodes[id])
-    const maxParentDepth = selectedNodes.reduce((acc, node) => Math.max(acc, Number(node.depth) || 0), 0)
-    const nextDepth = maxParentDepth + 1
-    const key = parentKeyOf(uniqueParents)
-    const existingBatch = tree.batches?.[key]
+    const executeGrow = async (runCtx) => {
+      const selectedNodes = uniqueParents.map(id => tree.nodes[id])
+      const maxParentDepth = selectedNodes.reduce((acc, node) => Math.max(acc, Number(node.depth) || 0), 0)
+      const nextDepth = maxParentDepth + 1
+      const key = parentKeyOf(uniqueParents)
+      const existingBatch = tree.batches?.[key]
 
-    const exclusions = await readExclusions()
-    const matchedExclusions = matchingExclusions(exclusions, tree.scope?.scopeKey ?? 'global')
-    const localExcluded = Object.values(tree.nodes)
-      .filter(node => node?.status === 'excluded')
-      .map(node => ({ label: node.title, reason: node.excludeReason }))
-    const allExclusions = [...matchedExclusions, ...localExcluded]
+      const exclusions = await readExclusions()
+      const matchedExclusions = matchingExclusions(exclusions, tree.scope?.scopeKey ?? 'global')
+      const localExcluded = Object.values(tree.nodes)
+        .filter(node => node?.status === 'excluded')
+        .map(node => ({ label: node.title, reason: node.excludeReason }))
+      const allExclusions = [...matchedExclusions, ...localExcluded]
 
-    const seenTitles = new Set(existingBatch?.seenTitles ?? [])
-    for (const node of Object.values(tree.nodes)) {
-      if (node?.id !== tree.rootId && node?.parentKey === key) seenTitles.add(node.title)
-    }
-    if (reroll) {
-      for (const oldId of existingBatch?.nodeIds ?? []) {
-        if (tree.nodes[oldId]?.title) seenTitles.add(tree.nodes[oldId].title)
+      const seenTitles = new Set(existingBatch?.seenTitles ?? [])
+      for (const node of Object.values(tree.nodes)) {
+        if (node?.id !== tree.rootId && node?.parentKey === key) seenTitles.add(node.title)
       }
+      if (reroll) {
+        for (const oldId of existingBatch?.nodeIds ?? []) {
+          if (tree.nodes[oldId]?.title) seenTitles.add(tree.nodes[oldId].title)
+        }
+      }
+
+      const context = await collectProjectContext(rt, tree.scope, exclusions)
+      const pathNodes = pathToNode(tree, uniqueParents[0])
+      const note = clip(userNote, MAX_NOTE_CHARS)
+      const queryText = [...selectedNodes.map(n => n.title), note].filter(Boolean).join(' ')
+      const branchKnowledge = await collectBranchKnowledge(rt, tree.scope, queryText)
+
+      const growPrompt = buildGrowPrompt({
+        mode: tree.mode,
+        depth: nextDepth,
+        scope: tree.scope,
+        context,
+        branchKnowledge,
+        pathNodes,
+        selectedNodes,
+        userNote: note,
+        exclusions: allExclusions,
+        seenTitles: [...seenTitles],
+        language,
+        initialPrompt: tree.initialPrompt,
+        deepToolsEnabled: deep,
+      })
+      const { value: bubbles, modelRef, toolCallCount } = await callWithOptionalHarness(
+        growPrompt,
+        parseBubblesJson,
+        `${tree.id}:${key}:${reroll ? 'reroll' : 'grow'}`,
+        { scope: tree.scope, deep, maxSteps: 5, runCtx, signal: runCtx?.signal },
+      )
+
+      const updated = await serialized(async () => {
+        const fresh = await readTree(tree.id)
+        appendBatch(fresh, uniqueParents, nextDepth, bubbles, note, { runId: runCtx?.runId, toolCallCount })
+        fresh.activeNodeId = uniqueParents[0]
+        fresh.modelRef = modelRef
+        if (fresh.title === fresh.scope?.label || fresh.title === 'Open Wish') {
+          const picked = fresh.nodes[uniqueParents[0]]
+          if (picked && picked.id !== fresh.rootId) fresh.title = picked.title
+        }
+        const summary = await writeTreeAndIndex(fresh)
+        return { tree: fresh, summary }
+      })
+      return updated
     }
 
-    const context = await collectProjectContext(rt, tree.scope, exclusions)
-    const pathNodes = pathToNode(tree, uniqueParents[0])
-    const note = clip(userNote, MAX_NOTE_CHARS)
-
-    const growPrompt = buildGrowPrompt({
-      mode: tree.mode,
-      depth: nextDepth,
-      scope: tree.scope,
-      context,
-      pathNodes,
-      selectedNodes,
-      userNote: note,
-      exclusions: allExclusions,
-      seenTitles: [...seenTitles],
-      language,
-      initialPrompt: tree.initialPrompt,
-    })
-    const { value: bubbles, modelRef } = await callAndParse(growPrompt, parseBubblesJson, `${tree.id}:${key}:${reroll ? 'reroll' : 'grow'}`)
-
-    const updated = await serialized(async () => {
-      const fresh = await readTree(tree.id)
-      appendBatch(fresh, uniqueParents, nextDepth, bubbles, note)
-      fresh.activeNodeId = uniqueParents[0]
-      fresh.modelRef = modelRef
-      // Update tree title lazily once user picks the first meaningful branch.
-      if (fresh.title === fresh.scope?.label || fresh.title === 'Open Wish') {
-        const picked = fresh.nodes[uniqueParents[0]]
-        if (picked && picked.id !== fresh.rootId) fresh.title = picked.title
-      }
-      const summary = await writeTreeAndIndex(fresh)
-      return { tree: fresh, summary }
-    })
-    return updated
+    if (runAsync && typeof rt.harnessStartAsync === 'function') {
+      const started = await rt.harnessStartAsync({
+        kind: 'envisager-grow',
+        title: `Wish branch: ${tree.title}`,
+        projectId: tree.scope?.projectId,
+        scopeKey: tree.scope?.scopeKey,
+        meta: { treeId: tree.id, reroll, deep },
+        execute: executeGrow,
+      })
+      return { async: true, runId: started.runId, run: started.run }
+    }
+    return executeGrow(undefined)
   }
 
   const envisagerGrow = params => growOrReroll(params, { reroll: false })
@@ -807,61 +957,164 @@ export function install(rt) {
     })
   }
 
-  async function envisagerSynthesize({ treeId, nodeId, userNote = '', language } = {}) {
+  function knowledgeAnchorsForTree(tree) {
+    const matchedProject = tree?.scope?.projectId
+      ? rt.projectGet?.(tree.scope.projectId)
+      : (tree?.scope?.workDir ? rt.projectForWorkDir?.(tree.scope.workDir) : undefined)
+    if (!matchedProject) return []
+    const anchors = [`Living Wiki project: ${matchedProject.name} (id: ${matchedProject.id})`]
+    const managedDir = rt.wikiManagedOpenWikiDir?.(matchedProject.id)
+    const digest = matchedProject.rootDir || managedDir
+      ? readOpenWikiDigest(matchedProject.rootDir ?? '', { now: Date.now(), maxPages: 6, managedDir })
+      : { detected: false }
+    if (digest.detected) {
+      anchors.push(`OpenWiki (${digest.source ?? 'repo'}, ${digest.pageCount} pages): ${digest.pages.slice(0, 3).map(p => p.path).join(', ') || 'index.md'}`)
+    }
+    return anchors
+  }
+
+  async function envisagerSynthesize({ treeId, nodeId, userNote = '', language, deep, async: runAsync = false } = {}) {
     const tree = await readTree(treeId)
     const targetId = nodeId && tree.nodes[nodeId] ? nodeId : tree.activeNodeId
-    const pathNodes = pathToNode(tree, targetId)
-    const exclusions = await readExclusions()
-    const matchedExclusions = matchingExclusions(exclusions, tree.scope?.scopeKey ?? 'global')
-    const localExcluded = Object.values(tree.nodes)
-      .filter(node => node?.status === 'excluded')
-      .map(node => ({ label: node.title, reason: node.excludeReason }))
-    const combinedExclusions = [...matchedExclusions, ...localExcluded]
-    const dedupedExclusions = []
-    const seenLabels = new Set()
-    for (const item of combinedExclusions) {
-      const key = String(item?.label ?? '').toLowerCase()
-      if (!key || seenLabels.has(key)) continue
-      seenLabels.add(key)
-      dedupedExclusions.push(item)
-    }
+    const useDeep = deep !== undefined ? Boolean(deep) : Boolean(tree.scope?.workDir || tree.scope?.projectId)
 
-    const prompt = buildSynthesizePrompt({
-      tree,
-      pathNodes,
-      exclusions: dedupedExclusions,
-      userNote: clip(userNote, MAX_NOTE_CHARS),
-      language,
-    })
-    const { value: spec, modelRef } = await callAndParse(
-      prompt,
-      raw => parseSynthesisJson(raw, pathNodes.at(-1)?.title || tree.title),
-      `${tree.id}:synth:${targetId}`,
-    )
-
-    // Ensure every explicit exclusion is preserved even if the model omitted one.
-    const specExcluded = [...spec.excluded]
-    const specExcludedLower = new Set(specExcluded.map(item => item.toLowerCase()))
-    for (const item of dedupedExclusions) {
-      const text = item.reason ? `${item.label} (${item.reason})` : item.label
-      if (!specExcludedLower.has(item.label.toLowerCase()) && !specExcludedLower.has(text.toLowerCase())) {
-        specExcluded.push(text)
-        specExcludedLower.add(text.toLowerCase())
+    const executeSynth = async (runCtx) => {
+      const pathNodes = pathToNode(tree, targetId)
+      const exclusions = await readExclusions()
+      const matchedExclusions = matchingExclusions(exclusions, tree.scope?.scopeKey ?? 'global')
+      const localExcluded = Object.values(tree.nodes)
+        .filter(node => node?.status === 'excluded')
+        .map(node => ({ label: node.title, reason: node.excludeReason }))
+      const combinedExclusions = [...matchedExclusions, ...localExcluded]
+      const dedupedExclusions = []
+      const seenLabels = new Set()
+      for (const item of combinedExclusions) {
+        const key = String(item?.label ?? '').toLowerCase()
+        if (!key || seenLabels.has(key)) continue
+        seenLabels.add(key)
+        dedupedExclusions.push(item)
       }
-    }
-    const finalSpec = { ...spec, excluded: specExcluded }
 
-    return serialized(async () => {
+      const context = await collectProjectContext(rt, tree.scope, exclusions)
+      const prompt = buildSynthesizePrompt({
+        tree,
+        pathNodes,
+        exclusions: dedupedExclusions,
+        userNote: clip(userNote, MAX_NOTE_CHARS),
+        language,
+        context,
+        deepToolsEnabled: useDeep,
+      })
+      const { value: spec, modelRef, toolCallCount, evidence } = await callWithOptionalHarness(
+        prompt,
+        raw => parseSynthesisJson(raw, pathNodes.at(-1)?.title || tree.title),
+        `${tree.id}:synth:${targetId}`,
+        { scope: tree.scope, deep: useDeep, maxSteps: 5, runCtx, signal: runCtx?.signal },
+      )
+
+      // Ensure every explicit exclusion is preserved even if the model omitted one.
+      const specExcluded = [...spec.excluded]
+      const specExcludedLower = new Set(specExcluded.map(item => item.toLowerCase()))
+      for (const item of dedupedExclusions) {
+        const text = item.reason ? `${item.label} (${item.reason})` : item.label
+        if (!specExcludedLower.has(item.label.toLowerCase()) && !specExcludedLower.has(text.toLowerCase())) {
+          specExcluded.push(text)
+          specExcludedLower.add(text.toLowerCase())
+        }
+      }
+      const finalSpec = {
+        ...spec,
+        excluded: specExcluded,
+        ...(Array.isArray(evidence) && evidence.length > 0 ? { evidence } : {}),
+      }
+
+      return serialized(async () => {
+        const fresh = await readTree(tree.id)
+        fresh.synthesis = finalSpec
+        fresh.synthesisNodeId = targetId
+        fresh.activeNodeId = targetId
+        fresh.modelRef = modelRef
+        fresh.title = finalSpec.title
+        if (runCtx?.runId) fresh.synthesisRunId = runCtx.runId
+        if (toolCallCount > 0) fresh.synthesisToolCallCount = toolCallCount
+        fresh.updatedAt = Date.now()
+        const summary = await writeTreeAndIndex(fresh)
+        return { tree: fresh, summary, synthesis: finalSpec }
+      })
+    }
+
+    if (runAsync && typeof rt.harnessStartAsync === 'function') {
+      const started = await rt.harnessStartAsync({
+        kind: 'envisager-synthesize',
+        title: `Synthesize wish: ${tree.title}`,
+        projectId: tree.scope?.projectId,
+        scopeKey: tree.scope?.scopeKey,
+        meta: { treeId: tree.id, nodeId: targetId, deep: useDeep },
+        execute: executeSynth,
+      })
+      return { async: true, runId: started.runId, run: started.run }
+    }
+    return executeSynth(undefined)
+  }
+
+  async function envisagerPromoteToWiki({ treeId, nodeId, docKey = 'decisions' } = {}) {
+    if (typeof rt.wikiPropose !== 'function') throw badRequest('Living Wiki is unavailable')
+    const tree = await readTree(treeId)
+    const matchedProject = tree.scope?.projectId
+      ? rt.projectGet?.(tree.scope.projectId)
+      : (tree.scope?.workDir ? rt.projectForWorkDir?.(tree.scope.workDir) : undefined)
+    if (!matchedProject) throw badRequest('Link this wish tree to a registered project first')
+
+    const safeKey = ['vision', 'architecture', 'decisions', 'known-issues'].includes(docKey) ? docKey : 'decisions'
+    const node = nodeId && tree.nodes?.[nodeId] ? tree.nodes[nodeId] : undefined
+    const lines = []
+    let title = tree.title
+    if (node) {
+      title = node.title
+      if (node.summary) lines.push(node.summary)
+      if (node.rationale) lines.push(`\nRationale: ${node.rationale}`)
+      if (Array.isArray(node.evidence) && node.evidence.length > 0) {
+        lines.push(`\nEvidence:\n${node.evidence.map(e => `- ${e}`).join('\n')}`)
+      }
+    } else if (tree.synthesis) {
+      title = tree.synthesis.title || tree.title
+      lines.push(`**Wish**: ${tree.synthesis.wish}`)
+      if (tree.synthesis.experience && tree.synthesis.experience !== tree.synthesis.wish) {
+        lines.push(`\n**Expected experience**: ${tree.synthesis.experience}`)
+      }
+      if (Array.isArray(tree.synthesis.scope) && tree.synthesis.scope.length > 0) {
+        lines.push(`\n**Scope**\n${tree.synthesis.scope.map(s => `- ${s}`).join('\n')}`)
+      }
+      if (Array.isArray(tree.synthesis.excluded) && tree.synthesis.excluded.length > 0) {
+        lines.push(`\n**Explicitly excluded**\n${tree.synthesis.excluded.map(s => `- ${s}`).join('\n')}`)
+      }
+      if (Array.isArray(tree.synthesis.acceptance) && tree.synthesis.acceptance.length > 0) {
+        lines.push(`\n**Acceptance**\n${tree.synthesis.acceptance.map(s => `- ${s}`).join('\n')}`)
+      }
+    } else {
+      throw badRequest('Synthesize the wish or select a node to send to Wiki')
+    }
+
+    const res = await rt.wikiPropose({
+      projectId: matchedProject.id,
+      docKey: safeKey,
+      title,
+      proposedAppend: lines.join('\n'),
+      reason: `Promoted from Wish Tree "${tree.title}" (${tree.id})`,
+    })
+    const proposalId = res?.proposal?.id
+    const updated = await serialized(async () => {
       const fresh = await readTree(tree.id)
-      fresh.synthesis = finalSpec
-      fresh.synthesisNodeId = targetId
-      fresh.activeNodeId = targetId
-      fresh.modelRef = modelRef
-      fresh.title = finalSpec.title
+      if (node && fresh.nodes[node.id]) {
+        fresh.nodes[node.id].wikiProposalId = proposalId
+      } else {
+        fresh.wikiProposalId = proposalId
+      }
       fresh.updatedAt = Date.now()
       const summary = await writeTreeAndIndex(fresh)
-      return { tree: fresh, summary, synthesis: finalSpec }
+      return { tree: fresh, summary }
     })
+    return { proposal: res?.proposal, ...updated }
   }
 
   async function envisagerUpdateSynthesis({ treeId, synthesis } = {}) {
@@ -884,13 +1137,15 @@ export function install(rt) {
     const adminId = persistentMainBotId(rt)
     if (!adminId) throw badRequest('No non-private Main Bot found to lead this wish')
 
+    const knowledgeAnchors = knowledgeAnchorsForTree(tree)
+
     if (mode === 'prototype') {
       const candidateId = targetBotId && rt.state?.bots?.[targetBotId] && !isPrivateBot(rt.state.bots[targetBotId])
         ? targetBotId
         : (tree.scope?.botId && rt.state?.bots?.[tree.scope.botId] && !isPrivateBot(rt.state.bots[tree.scope.botId])
             ? tree.scope.botId
             : adminId)
-      const text = formatPrototypePrompt(spec, tree)
+      const text = formatPrototypePrompt(spec, tree, { knowledgeAnchors })
       if (typeof rt.sendUser !== 'function') throw badRequest('Sending messages is unavailable on this host')
       await rt.sendUser({
         sessionId: candidateId,
@@ -972,21 +1227,45 @@ export function install(rt) {
     if (tree.scope?.workDir) {
       await rt.updateRoom(room.id, { workDir: tree.scope.workDir })
     }
-    const brief = formatGoalBrief(spec, tree)
+    const brief = formatGoalBrief(spec, tree, { knowledgeAnchors })
     const draftRes = await rt.goalDraft(room.id, brief)
     if (draftRes?.error) {
       throw badRequest(draftRes.error, draftRes.code ?? 'bot/invalid')
+    }
+
+    // Best-effort write-back: record dispatched wish as a reviewable Living Wiki proposal.
+    let wikiProposalId = tree.wikiProposalId
+    if (!wikiProposalId && typeof rt.wikiPropose === 'function') {
+      const matchedProject = tree.scope?.projectId
+        ? rt.projectGet?.(tree.scope.projectId)
+        : (tree.scope?.workDir ? rt.projectForWorkDir?.(tree.scope.workDir) : undefined)
+      if (matchedProject) {
+        const proposalRes = await rt.wikiPropose({
+          projectId: matchedProject.id,
+          docKey: 'decisions',
+          title: spec.title,
+          proposedAppend: [
+            `**Wish dispatched to group "${room.name}"**: ${spec.wish}`,
+            ...(spec.excluded?.length ? [`\n**Explicitly excluded**\n${spec.excluded.map(x => `- ${x}`).join('\n')}`] : []),
+            ...(spec.acceptance?.length ? [`\n**Acceptance**\n${spec.acceptance.map(x => `- ${x}`).join('\n')}`] : []),
+          ].join('\n'),
+          reason: `Dispatched from Wish Tree "${tree.id}"`,
+        }).catch(() => null)
+        if (proposalRes?.proposal?.id) wikiProposalId = proposalRes.proposal.id
+      }
     }
 
     const result = await serialized(async () => {
       const fresh = await readTree(tree.id)
       fresh.synthesis = spec
       fresh.title = spec.title
+      if (wikiProposalId) fresh.wikiProposalId = wikiProposalId
       fresh.dispatch = {
         mode: 'goal',
         roomId: room.id,
         roomName: room.name,
         ...(recruitedBotId ? { recruitedBotId } : {}),
+        ...(wikiProposalId ? { wikiProposalId } : {}),
         at: Date.now(),
       }
       if (fresh.synthesisNodeId && fresh.nodes[fresh.synthesisNodeId]) {
@@ -1017,10 +1296,74 @@ export function install(rt) {
     })
   }
 
+  const treeIsPreserved = tree => (
+    tree?.saved === true
+    || (tree?.dispatch !== undefined && tree?.dispatch !== null)
+    || Object.values(tree?.nodes ?? {}).some(node => node?.saved === true)
+  )
+  const treeTimestamp = tree => (
+    Number.isFinite(tree?.updatedAt)
+      ? tree.updatedAt
+      : (Number.isFinite(tree?.createdAt) ? tree.createdAt : 0)
+  )
+
+  async function envisagerSweep({ now = Date.now(), maxAgeMs } = {}) {
+    const ageMs = Number.isFinite(maxAgeMs) ? maxAgeMs : localRetentionPolicy(rt.config).wishTreeMs
+    if (!(ageMs > 0)) return { skipped: true, removed: [], kept: 0 }
+    return serialized(async () => {
+      const index = await readIndex()
+      const entries = Array.isArray(index.trees) ? index.trees : []
+      const kept = []
+      const removed = []
+      const indexedIds = new Set()
+      for (const entry of entries) {
+        const id = typeof entry?.id === 'string' ? entry.id : ''
+        if (!/^wish-[a-z0-9]{6,24}$/i.test(id)) continue
+        const tree = await readJson(treePathOf(id), null)
+        if (!tree || !tree.id || !tree.nodes) {
+          removed.push(id)
+          continue
+        }
+        indexedIds.add(id)
+        const ts = treeTimestamp(tree)
+        if (treeIsPreserved(tree) || ts <= 0 || now - ts < ageMs) {
+          kept.push(entry)
+          continue
+        }
+        await unlink(treePathOf(id)).catch(() => {})
+        removed.push(id)
+      }
+      let dirEntries = []
+      try {
+        dirEntries = await readdir(treesDir, { withFileTypes: true })
+      } catch {
+        dirEntries = []
+      }
+      let orphansRemoved = 0
+      for (const dirent of dirEntries) {
+        if (!dirent.isFile() || !dirent.name.endsWith('.json')) continue
+        const id = dirent.name.slice(0, -'.json'.length)
+        if (!/^wish-[a-z0-9]{6,24}$/i.test(id) || indexedIds.has(id)) continue
+        const tree = await readJson(treePathOf(id), null)
+        if (!tree || !tree.id || !tree.nodes) continue
+        const ts = treeTimestamp(tree)
+        if (treeIsPreserved(tree) || ts <= 0 || now - ts < ageMs) continue
+        await unlink(treePathOf(id)).catch(() => {})
+        if (!removed.includes(id)) removed.push(id)
+        orphansRemoved += 1
+      }
+      if (removed.length > 0 || kept.length !== entries.length) {
+        await writeIndex({ trees: kept, updatedAt: now })
+      }
+      return { removed, kept: kept.length, orphansRemoved }
+    })
+  }
+
   Object.assign(rt, {
     envisagerState,
     envisagerSetConfig,
     envisagerGetTree,
+    envisagerListForProject,
     envisagerStart,
     envisagerGrow,
     envisagerReroll,
@@ -1029,7 +1372,9 @@ export function install(rt) {
     envisagerToggleSave,
     envisagerSynthesize,
     envisagerUpdateSynthesis,
+    envisagerPromoteToWiki,
     envisagerDispatch,
     envisagerDeleteTree,
+    envisagerSweep,
   })
 }

@@ -5,7 +5,7 @@ import { call } from './api.js'
 import { CloseIcon } from './icons.js'
 import { t } from './i18n.js'
 import { WikiIcon } from './wiki-entry.js'
-import { DeepView, Dialog, EmptyState, SearchInput, Segmented, SelectMenu, StatusAlert } from './ui/index.js'
+import { DeepView, Dialog, EmptyState, SearchInput, Segmented, SelectMenu, StatusAlert, Switch } from './ui/index.js'
 
 const DOC_TABS = [
   { id: 'vision', label: 'Vision' },
@@ -20,7 +20,7 @@ const RISK_OPTIONS = [
   { value: 'strict', label: 'Strict approval' },
 ]
 
-export function WikiPane({ paneLeft, roster, actions }) {
+export function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
   const [tab, setTab] = useState('wiki')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
@@ -37,15 +37,24 @@ export function WikiPane({ paneLeft, roster, actions }) {
     pendingProposals: 0,
     journal: [],
     skillCount: 0,
+    openwiki: { detected: false },
+    openwikiEnv: { cli: { installed: false }, globalPersonal: { detected: false, pages: [] }, unregisteredCandidates: [] },
+    relatedWishes: [],
   })
+
+  // OpenWiki viewer & async sync tracking
+  const [openwikiPage, setOpenwikiPage] = useState(null)
+  const [activeSyncRun, setActiveSyncRun] = useState(null)
 
   // Project editor
   const [editingProj, setEditingProj] = useState(null)
   const [projName, setProjName] = useState('')
+  const [projSlug, setProjSlug] = useState('')
   const [projRootDir, setProjRootDir] = useState('')
   const [projVision, setProjVision] = useState('')
   const [projRisk, setProjRisk] = useState('balanced')
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [harnessStatus, setHarnessStatus] = useState({ projectsRoot: '/workspace/projects', projects: [], bots: [], rooms: [], tasks: [] })
 
   // Wiki doc editor
   const [wikiScope, setWikiScope] = useState('personal') // 'personal' | projectId
@@ -83,8 +92,21 @@ export function WikiPane({ paneLeft, roster, actions }) {
           pendingProposals: Number(data.pendingProposals) || 0,
           journal: Array.isArray(data.journal) ? data.journal : [],
           skillCount: Number(data.skillCount) || 0,
+          openwiki: data.openwiki ?? { detected: false },
+          openwikiEnv: data.openwikiEnv ?? { cli: { installed: false }, globalPersonal: { detected: false, pages: [] }, unregisteredCandidates: [] },
+          relatedWishes: Array.isArray(data.relatedWishes) ? data.relatedWishes : [],
         })
       }
+      call('harness-projects-status', {}).then((hs) => {
+        if (seq !== stateSeq.current || !hs || typeof hs !== 'object') return
+        setHarnessStatus({
+          projectsRoot: hs.projectsRoot ?? '/workspace/projects',
+          projects: Array.isArray(hs.projects) ? hs.projects : [],
+          bots: Array.isArray(hs.bots) ? hs.bots : [],
+          rooms: Array.isArray(hs.rooms) ? hs.rooms : [],
+          tasks: Array.isArray(hs.tasks) ? hs.tasks : [],
+        })
+      }).catch(() => {})
     } catch (err) {
       if (seq !== stateSeq.current) return
       setError(err?.message || t('Could not load Living Wiki'))
@@ -94,9 +116,37 @@ export function WikiPane({ paneLeft, roster, actions }) {
   }, [])
 
   useEffect(() => {
-    void refreshState()
+    if (initialProjectId) {
+      setWikiScope(initialProjectId)
+      void refreshState(initialProjectId)
+    } else {
+      void refreshState()
+    }
     paneRef.current?.focus?.()
-  }, [refreshState])
+  }, [refreshState, initialProjectId])
+
+  useEffect(() => {
+    if (!activeSyncRun?.id || activeSyncRun.status !== 'running') return undefined
+    const timer = setInterval(async () => {
+      try {
+        const res = await call('harness-run', { runId: activeSyncRun.id })
+        if (!res?.run) return
+        setActiveSyncRun(res.run)
+        if (res.run.status !== 'running') {
+          clearInterval(timer)
+          if (res.run.status === 'completed') {
+            setNotice(res.run.resultSummary || t('OpenWiki sync completed.'))
+            await refreshState(wikiScope === 'personal' ? state.activeProjectId : wikiScope)
+          } else if (res.run.status === 'failed') {
+            setError(res.run.error || t('OpenWiki sync failed'))
+          }
+        }
+      } catch {
+        // transient poll error
+      }
+    }, 1_200)
+    return () => clearInterval(timer)
+  }, [activeSyncRun?.id, activeSyncRun?.status, refreshState, wikiScope, state.activeProjectId])
 
   useEffect(() => () => {
     clearTimeout(searchTimer.current)
@@ -126,8 +176,120 @@ export function WikiPane({ paneLeft, roster, actions }) {
   const handleSelectWikiScope = async (nextScope) => {
     setWikiScope(nextScope)
     setSearchHits(null)
+    setOpenwikiPage(null)
     if (nextScope !== 'personal') {
       await refreshState(nextScope)
+    }
+  }
+
+  const handleOpenOpenWikiPage = async (scopeName, projectId, relPath) => {
+    setError('')
+    setBusy(`ow-read:${relPath}`)
+    try {
+      const res = await call('wiki-read', {
+        scope: scopeName,
+        ...(scopeName === 'openwiki' ? { projectId } : {}),
+        docKey: relPath,
+      })
+      if (res) setOpenwikiPage(res)
+    } catch (err) {
+      setError(err?.message || t('Could not read OpenWiki page'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const handleScanOpenWiki = async () => {
+    setError('')
+    setNotice('')
+    setBusy('ow-scan')
+    try {
+      const env = await call('wiki-openwiki-scan', { refresh: true })
+      if (env) setState(prev => ({ ...prev, openwikiEnv: env }))
+      setNotice(t('OpenWiki environment scan completed.'))
+    } catch (err) {
+      setError(err?.message || t('Could not scan OpenWiki'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const handleToggleSyncToRepo = async (projectId, nextVal) => {
+    setError('')
+    setBusy('ow-cfg')
+    try {
+      await call('wiki-openwiki-config', { projectId, syncToRepo: nextVal })
+      await refreshState(projectId)
+      setNotice(nextVal ? t('OpenWiki will sync back to repository openwiki/.') : t('OpenWiki stays centralized inside DS Bot data.'))
+    } catch (err) {
+      setError(err?.message || t('Could not update OpenWiki config'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const handleSyncOpenWiki = async (projectId) => {
+    if (!projectId || projectId === 'personal') return
+    setError('')
+    setNotice('')
+    setBusy('ow-sync')
+    try {
+      const res = await call('wiki-openwiki-sync', { projectId, async: true })
+      if (res?.async && res?.run) {
+        setActiveSyncRun(res.run)
+        setNotice(t('OpenWiki sync started in background…'))
+      } else {
+        setNotice(res?.summary || t('OpenWiki sync completed.'))
+        await refreshState(projectId)
+      }
+    } catch (err) {
+      setError(err?.message || t('Could not sync OpenWiki'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const handleCancelSyncRun = async () => {
+    if (!activeSyncRun?.id) return
+    try {
+      const res = await call('harness-cancel', { runId: activeSyncRun.id })
+      if (res?.run) setActiveSyncRun(res.run)
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleImportPersonalOpenWiki = async () => {
+    setError('')
+    setNotice('')
+    setBusy('ow-import-personal')
+    try {
+      const res = await call('wiki-openwiki-import-personal', {})
+      await refreshState(wikiScope === 'personal' ? state.activeProjectId : wikiScope)
+      setNotice(t('Imported {n} page(s) from personal OpenWiki.', { n: res?.imported ?? 0 }))
+    } catch (err) {
+      setError(err?.message || t('Could not import personal OpenWiki'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const handleRegisterCandidate = async (cand) => {
+    setError('')
+    setNotice('')
+    setBusy(`reg:${cand.dir}`)
+    try {
+      const res = await call('projects-create', { name: cand.name, rootDir: cand.dir })
+      const nextId = res?.project?.id
+      if (nextId) {
+        setWikiScope(nextId)
+        await refreshState(nextId)
+        setNotice(t('Project imported and linked with OpenWiki.'))
+      }
+    } catch (err) {
+      setError(err?.message || t('Could not import project'))
+    } finally {
+      setBusy('')
     }
   }
 
@@ -192,6 +354,7 @@ export function WikiPane({ paneLeft, roster, actions }) {
   const resetProjectForm = () => {
     setEditingProj(null)
     setProjName('')
+    setProjSlug('')
     setProjRootDir('')
     setProjVision('')
     setProjRisk('balanced')
@@ -200,8 +363,8 @@ export function WikiPane({ paneLeft, roster, actions }) {
   const handleSaveProject = async () => {
     setError('')
     setNotice('')
-    if (!editingProj && !projRootDir.trim()) {
-      setError(t('Enter a project folder path first'))
+    if (!editingProj && !projRootDir.trim() && !projSlug.trim() && !projName.trim()) {
+      setError(t('Enter a project name or folder path first'))
       return
     }
     setBusy('save-proj')
@@ -216,6 +379,16 @@ export function WikiPane({ paneLeft, roster, actions }) {
         })
         await refreshState(editingProj.id)
         setNotice(t('Project updated.'))
+      } else if (!projRootDir.trim()) {
+        const res = await call('harness-project-create', {
+          name: projName.trim() || projSlug.trim(),
+          slug: projSlug.trim() || undefined,
+          vision: projVision.trim(),
+          riskPolicy: projRisk,
+        })
+        const nextId = res?.project?.id ?? state.activeProjectId
+        await refreshState(nextId)
+        setNotice(t('Harness project created in sandbox root.'))
       } else {
         const res = await call('projects-create', {
           name: projName.trim(),
@@ -230,6 +403,26 @@ export function WikiPane({ paneLeft, roster, actions }) {
       resetProjectForm()
     } catch (err) {
       setError(err?.message || t('Could not save project'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const handleToggleAssignBot = async (projectId, botId, assigned) => {
+    setError('')
+    setNotice('')
+    setBusy(`assign:${projectId}:${botId}`)
+    try {
+      await call('harness-assign', {
+        targetType: 'bot',
+        targetId: botId,
+        projectIds: [projectId],
+        mode: assigned ? 'remove' : 'add',
+      })
+      await refreshState(projectId)
+      setNotice(assigned ? t('Removed project assignment.') : t('Assigned project to Bot.'))
+    } catch (err) {
+      setError(err?.message || t('Could not update assignment'))
     } finally {
       setBusy('')
     }
@@ -355,13 +548,19 @@ export function WikiPane({ paneLeft, roster, actions }) {
             label: t('Approval policy'),
           }))),
       h('div', { className: 'bt-wk-field' },
-        h('label', { className: 'bt-wk-label' }, t('Folder path')),
+        h('label', { className: 'bt-wk-label' }, editingProj ? t('Folder path') : t('Folder path (optional; leave blank to create under {root})', { root: harnessStatus.projectsRoot })),
         h('input', {
           type: 'text', className: 'bt-wk-input', value: projRootDir,
-          placeholder: t('/path/to/project'),
+          placeholder: harnessStatus.projectsRoot ? `${harnessStatus.projectsRoot}/my-app` : t('/path/to/project'),
           readOnly: readOnly || Boolean(editingProj),
           onChange: event => setProjRootDir(event.target.value),
         }),
+        !editingProj && !projRootDir.trim() ? h('input', {
+          type: 'text', className: 'bt-wk-input', value: projSlug,
+          placeholder: t('Short folder slug (optional, e.g. my-app)'),
+          readOnly: readOnly,
+          onChange: event => setProjSlug(event.target.value),
+        }) : null,
         editingProj ? h('div', { className: 'bt-wk-meta' }, t('Folder is managed by the DSH workspace.')) : null),
       h('div', { className: 'bt-wk-field' },
         h('label', { className: 'bt-wk-label' }, t('One-line vision')),
@@ -379,32 +578,50 @@ export function WikiPane({ paneLeft, roster, actions }) {
     state.projects.length === 0
       ? h(EmptyState, { className: 'bt-wk-empty' }, t('No projects registered yet. All Wiki files live safely inside DS Bot data.'))
       : h('div', { className: 'bt-wk-stack' },
-          state.projects.map(proj => h('div', { key: proj.id, className: 'bt-wk-item' },
-            h('div', { className: 'bt-wk-item-main' },
-              h('div', { className: 'bt-wk-item-top' },
-                h('strong', null, proj.name),
-                h('span', { className: 'bt-wk-pill' }, t(RISK_OPTIONS.find(r => r.value === proj.riskPolicy)?.label ?? 'Balanced'))),
-              h('div', { className: 'bt-wk-meta' }, proj.rootDir),
-              proj.vision ? h('div', { className: 'bt-wk-meta' }, proj.vision) : null),
-            h('div', { className: 'bt-wk-actions' },
-              h('button', {
-                type: 'button', className: 'bt-wk-secondary',
-                onClick: () => { void handleSelectWikiScope(proj.id); setTab('wiki') },
-              }, t('Open Wiki')),
-              h('button', {
-                type: 'button', className: 'bt-wk-ghost', disabled: readOnly,
-                onClick: () => {
-                  setEditingProj(proj)
-                  setProjName(proj.name)
-                  setProjRootDir(proj.rootDir)
-                  setProjVision(proj.vision ?? '')
-                  setProjRisk(proj.riskPolicy ?? 'balanced')
-                },
-              }, t('Edit')),
-              h('button', {
-                type: 'button', className: 'bt-wk-ghost bt-wk-danger', disabled: readOnly,
-                onClick: () => setDeleteTarget(proj),
-              }, t('Delete')))))))
+          state.projects.map(proj => {
+            const extra = harnessStatus.projects.find(hp => hp.id === proj.id)
+            const sandboxLabel = extra?.sandbox ? `${extra.sandbox.name}${extra.sandbox.dedicated ? ' ★' : ''}` : null
+            const assignedBotIds = new Set((extra?.assigned?.bots ?? []).map(b => b.id))
+            return h('div', { key: proj.id, className: 'bt-wk-item' },
+              h('div', { className: 'bt-wk-item-main' },
+                h('div', { className: 'bt-wk-item-top' },
+                  h('strong', null, proj.name),
+                  h('span', { className: 'bt-wk-pill' }, t(RISK_OPTIONS.find(r => r.value === proj.riskPolicy)?.label ?? 'Balanced')),
+                  sandboxLabel ? h('span', { className: 'bt-wk-pill' }, `${t('Sandbox')}: ${sandboxLabel}`) : null),
+                h('div', { className: 'bt-wk-meta' }, proj.rootDir),
+                proj.vision ? h('div', { className: 'bt-wk-meta' }, proj.vision) : null,
+                harnessStatus.bots.length > 0 ? h('div', { className: 'bt-wk-doc-tabs', style: { marginTop: '6px' } },
+                  harnessStatus.bots.map(bot => {
+                    const isAssigned = assignedBotIds.has(bot.id)
+                    return h('button', {
+                      key: bot.id,
+                      type: 'button',
+                      className: 'bt-wk-doc-btn',
+                      disabled: locked,
+                      'aria-pressed': isAssigned,
+                      onClick: () => handleToggleAssignBot(proj.id, bot.id, isAssigned),
+                    }, `${isAssigned ? '✓ ' : '+ '}${bot.name}`)
+                  })) : null),
+              h('div', { className: 'bt-wk-actions' },
+                h('button', {
+                  type: 'button', className: 'bt-wk-secondary',
+                  onClick: () => { void handleSelectWikiScope(proj.id); setTab('wiki') },
+                }, t('Open Wiki')),
+                h('button', {
+                  type: 'button', className: 'bt-wk-ghost', disabled: readOnly,
+                  onClick: () => {
+                    setEditingProj(proj)
+                    setProjName(proj.name)
+                    setProjRootDir(proj.rootDir)
+                    setProjVision(proj.vision ?? '')
+                    setProjRisk(proj.riskPolicy ?? 'balanced')
+                  },
+                }, t('Edit')),
+                h('button', {
+                  type: 'button', className: 'bt-wk-ghost bt-wk-danger', disabled: readOnly,
+                  onClick: () => setDeleteTarget(proj),
+                }, t('Delete'))))
+          })))
 
   const renderWikiTab = () => h('div', { className: 'bt-wk-stack' },
     h('div', { className: 'bt-wk-toolbar' },
@@ -432,6 +649,15 @@ export function WikiPane({ paneLeft, roster, actions }) {
               onClick: () => {
                 if (hit.kind === 'negative') { setTab('excluded'); return }
                 setSearchHits(null)
+                if (hit.kind === 'openwiki') {
+                  if (hit.projectId) {
+                    void handleSelectWikiScope(hit.projectId)
+                    void handleOpenOpenWikiPage('openwiki', hit.projectId, hit.path || hit.docKey)
+                  } else {
+                    setNotice(`${hit.label}: ${hit.snippet}`)
+                  }
+                  return
+                }
                 if (hit.scope === 'personal') setWikiScope('personal')
                 else if (hit.projectId) {
                   void handleSelectWikiScope(hit.projectId)
@@ -486,7 +712,118 @@ export function WikiPane({ paneLeft, roster, actions }) {
               h('button', {
                 type: 'button', className: 'bt-wk-ghost', disabled: locked,
                 onClick: () => handleRevert(entry.id),
-              }, t('Revert')))))) : null)
+              }, t('Revert')))))) : null,
+    renderOpenWikiCard(),
+    wikiScope !== 'personal' ? renderRelatedWishesCard() : null)
+
+  const renderOpenWikiCard = () => {
+    const env = state.openwikiEnv ?? {}
+    const cli = env.cli ?? {}
+    const personalOw = env.globalPersonal ?? {}
+    const candidates = Array.isArray(env.unregisteredCandidates) ? env.unregisteredCandidates : []
+    const ow = state.openwiki ?? {}
+    const isProject = wikiScope !== 'personal'
+
+    return h('div', { className: 'bt-wk-card' },
+      h('div', { className: 'bt-wk-toolbar' },
+        h('div', { className: 'bt-wk-item-top' },
+          h('strong', { className: 'bt-wk-label' }, t('OpenWiki integration (OKF v0.3)')),
+          h('span', { className: 'bt-wk-pill' }, cli.installed
+            ? t('CLI: {ver}', { ver: cli.version || 'installed' })
+            : t('Built-in OKF engine'))),
+        h('div', { className: 'bt-wk-actions' },
+          h('button', {
+            type: 'button', className: 'bt-wk-ghost', disabled: locked, onClick: handleScanOpenWiki,
+          }, busy === 'ow-scan' ? t('Scanning…') : t('Scan')),
+          isProject ? h('button', {
+            type: 'button', className: 'bt-wk-secondary', disabled: locked || activeSyncRun?.status === 'running',
+            onClick: () => handleSyncOpenWiki(wikiScope),
+          }, activeSyncRun?.status === 'running' ? t('Syncing…') : t('Sync / Build OpenWiki')) : null)),
+      activeSyncRun ? h('div', { className: 'bt-wk-item' },
+        h('div', { className: 'bt-wk-item-main' },
+          h('strong', null, `${activeSyncRun.title} · ${activeSyncRun.status}`),
+          activeSyncRun.currentAction ? h('div', { className: 'bt-wk-meta' }, activeSyncRun.currentAction) : null,
+          h('div', { className: 'bt-wk-meta' }, t('{n} tool step(s)', { n: activeSyncRun.steps?.length ?? 0 }))),
+        activeSyncRun.status === 'running' ? h('button', {
+          type: 'button', className: 'bt-wk-ghost bt-wk-danger', onClick: handleCancelSyncRun,
+        }, t('Cancel')) : null) : null,
+      !isProject && personalOw.detected ? h('div', { className: 'bt-wk-item' },
+        h('div', { className: 'bt-wk-item-main' },
+          h('strong', null, t('Global OpenWiki found (~/.openwiki)')),
+          h('div', { className: 'bt-wk-meta' }, t('{n} personal wiki page(s)', { n: personalOw.pageCount ?? 0 }))),
+        personalOw.hasWiki ? h('button', {
+          type: 'button', className: 'bt-wk-secondary', disabled: locked, onClick: handleImportPersonalOpenWiki,
+        }, t('Import to personal memory')) : null) : null,
+      !isProject && personalOw.pages?.length > 0 ? h('div', { className: 'bt-wk-doc-tabs' },
+        personalOw.pages.slice(0, 12).map(p => h('button', {
+          key: p.path, type: 'button', className: 'bt-wk-doc-btn',
+          onClick: () => handleOpenOpenWikiPage('openwiki-personal', undefined, p.path),
+        }, p.title || p.path))) : null,
+      candidates.length > 0 ? h('div', { className: 'bt-wk-stack' },
+        h('div', { className: 'bt-wk-label' }, t('Detected unregistered OpenWiki folders')),
+        candidates.map(cand => h('div', { key: cand.dir, className: 'bt-wk-item' },
+          h('div', { className: 'bt-wk-item-main' },
+            h('strong', null, cand.name),
+            h('div', { className: 'bt-wk-meta' }, `${cand.dir} · ${(cand.signals ?? []).join(', ')}`)),
+          h('button', {
+            type: 'button', className: 'bt-wk-secondary', disabled: locked,
+            onClick: () => handleRegisterCandidate(cand),
+          }, t('Register & import'))))) : null,
+      isProject ? h('div', { className: 'bt-wk-stack' },
+        h('div', { className: 'bt-wk-toolbar' },
+          h('span', { className: 'bt-wk-meta' }, ow.detected
+            ? t('{src} · {n} page(s){stale}', {
+                src: ow.source === 'managed' ? t('DS Bot managed OKF') : t('Repo OpenWiki'),
+                n: ow.pageCount ?? 0,
+                stale: ow.staleCount > 0 ? ` · ${ow.staleCount} ${t('stale')}` : '',
+              })
+            : t('No OpenWiki yet for this project. Click Sync / Build OpenWiki to generate OKF pages.')),
+          h('label', { className: 'bt-wk-item-top bt-wk-meta' },
+            h('span', null, t('Sync back to repo openwiki/')),
+            h(Switch, {
+              label: t('Sync back to repo openwiki/'),
+              disabled: locked,
+              on: ow.syncToRepo === true,
+              onChange: next => handleToggleSyncToRepo(wikiScope, next),
+            }))),
+        ow.pages?.length > 0 ? h('div', { className: 'bt-wk-doc-tabs' },
+          ow.pages.slice(0, 20).map(page => h('button', {
+            key: page.path, type: 'button', className: 'bt-wk-doc-btn',
+            'aria-pressed': openwikiPage?.docKey === page.path,
+            onClick: () => handleOpenOpenWikiPage('openwiki', wikiScope, page.path),
+          }, `${page.title || page.path}${page.stale ? ` (${t('stale')})` : ''}`))) : null) : null,
+      openwikiPage ? h('div', { className: 'bt-wk-card bt-wk-ow-viewer' },
+        h('div', { className: 'bt-wk-toolbar' },
+          h('div', { className: 'bt-wk-item-top' },
+            h('strong', null, openwikiPage.openwiki?.title || openwikiPage.docKey),
+            h('span', { className: 'bt-wk-pill' }, openwikiPage.openwiki?.source || openwikiPage.scope),
+            openwikiPage.openwiki?.stale ? h('span', { className: 'bt-wk-pill' }, t('stale')) : null),
+          h('button', { type: 'button', className: 'bt-wk-ghost', onClick: () => setOpenwikiPage(null) }, t('Close'))),
+        openwikiPage.openwiki?.sources?.length > 0 ? h('div', { className: 'bt-wk-meta' },
+          `${t('Sources')}: ${openwikiPage.openwiki.sources.map(s => s.id || s.resource).filter(Boolean).join(', ')}`) : null,
+        h('pre', { className: 'bt-wk-ow-pre' }, openwikiPage.content)) : null)
+  }
+
+  const renderRelatedWishesCard = () => h('div', { className: 'bt-wk-card' },
+    h('div', { className: 'bt-wk-toolbar' },
+      h('div', { className: 'bt-wk-label' }, t('Linked wish trees ({n})', { n: state.relatedWishes.length })),
+      h('button', {
+        type: 'button', className: 'bt-wk-secondary',
+        onClick: () => actions.openEnvisager?.({ mode: 'project', scope: { kind: 'project', projectId: wikiScope } }),
+      }, t('Start wish from this project'))),
+    state.relatedWishes.length === 0
+      ? h('div', { className: 'bt-wk-meta' }, t('No wish trees linked to this project yet.'))
+      : h('div', { className: 'bt-wk-stack' },
+          state.relatedWishes.slice(0, 6).map(wish => h('div', { key: wish.id, className: 'bt-wk-item' },
+            h('div', { className: 'bt-wk-item-main' },
+              h('div', { className: 'bt-wk-item-top' },
+                h('strong', null, wish.title),
+                h('span', { className: 'bt-wk-pill' }, wish.status)),
+              h('div', { className: 'bt-wk-meta' }, `${wish.nodeCount ?? 0} bubbles`)),
+            h('button', {
+              type: 'button', className: 'bt-wk-ghost',
+              onClick: () => actions.openEnvisager?.(wish.id),
+            }, t('Open in Wish Tree'))))))
 
   const renderExcludedTab = () => h('div', { className: 'bt-wk-stack' },
     h('div', { className: 'bt-wk-card' },
@@ -656,6 +993,8 @@ export const WIKI_CSS = `
 .bt-wk-prop-body p{margin:0;white-space:pre-wrap}
 .bt-wk-empty{padding:28px 16px}
 .bt-wk-dialog-copy{margin:0 0 16px;font-size:13px;line-height:20px;color:var(--bt-ink-2)}
+.bt-wk-ow-viewer{background:var(--bt-main)}
+.bt-wk-ow-pre{margin:0;white-space:pre-wrap;font-family:var(--bt-mono);font-size:12px;line-height:18px;max-height:360px;overflow:auto;color:var(--bt-ink)}
 @media (max-width:720px){
   .bt-wk-grid,.bt-wk-neg-add{grid-template-columns:1fr}
   .bt-wk-top{padding:10px 14px}

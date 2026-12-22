@@ -11,6 +11,10 @@ import { startRelayServer } from '../../link/server/server.ts'
 import * as cloudAuth from '../src/host/cloud-auth.js'
 import * as phone from '../src/host/phone.js'
 
+// Docker images set DS_BOT_CLOUD_AUTH_MODE=device for runtime. These tests
+// exercise the loopback default unless they pass an explicit env override.
+delete process.env.DS_BOT_CLOUD_AUTH_MODE
+
 const SCHEMA = readFileSync(new URL('../../cloud-auth/schema.sql', import.meta.url), 'utf8')
 
 function createMemoryD1() {

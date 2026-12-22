@@ -4288,7 +4288,20 @@ var init_zh = __esm({
       "Blank wish": "空白许愿",
       "Not sure what to build? Spark 5 ideas from your context and memory.": "不确定做什么？结合上下文与记忆激发 5 个灵感。",
       "Free explore": "自由探索",
-      "Go wide for unexpected, creative product directions.": "加大发散度，探索意想不到的创意方向。"
+      "Go wide for unexpected, creative product directions.": "加大发散度，探索意想不到的创意方向。",
+      "Background exploration failed": "后台深度探索失败",
+      "Exploration cancelled.": "已取消探索。",
+      "Sent to Living Wiki proposals.": "已发送至长期知识库待审提案。",
+      "Could not send to Wiki": "无法发送至知识库",
+      "{n} tool step(s)": "{n} 步工具调用",
+      "Show trace": "展开轨迹",
+      "Hide trace": "收起轨迹",
+      "OpenWiki · {n} page(s)": "OpenWiki · {n} 页",
+      "Living Wiki linked": "已联动长期知识库",
+      "{n} stale": "{n} 页过期",
+      "Send to Living Wiki proposal": "发送到长期知识库提案",
+      "Deep tools": "深度工具",
+      "Send to Wiki": "存入知识库"
     };
     Object.assign(ZH, ENVISAGER_ZH);
     EPHEMERAL_ZH = {
@@ -4365,7 +4378,44 @@ var init_zh = __esm({
       "Known issues": "已知问题",
       "Auto low-risk": "低风险自动",
       "Balanced": "均衡",
-      "Strict approval": "严格审批"
+      "Strict approval": "严格审批",
+      "OpenWiki sync completed.": "OpenWiki 同步完成。",
+      "OpenWiki sync failed": "OpenWiki 同步失败",
+      "Could not read OpenWiki page": "无法读取 OpenWiki 页面",
+      "OpenWiki environment scan completed.": "OpenWiki 环境扫描完成。",
+      "Could not scan OpenWiki": "无法扫描 OpenWiki",
+      "OpenWiki will sync back to repository openwiki/.": "OpenWiki 将同步写回仓库的 openwiki/ 目录。",
+      "OpenWiki stays centralized inside DS Bot data.": "OpenWiki 保持集中保存在 DS Bot 数据目录中。",
+      "Could not update OpenWiki config": "无法更新 OpenWiki 配置",
+      "OpenWiki sync started in background…": "OpenWiki 同步已在后台启动…",
+      "Could not sync OpenWiki": "无法同步 OpenWiki",
+      "Imported {n} page(s) from personal OpenWiki.": "已从个人 OpenWiki 导入 {n} 页。",
+      "Could not import personal OpenWiki": "无法导入个人 OpenWiki",
+      "Project imported and linked with OpenWiki.": "项目已导入并关联 OpenWiki。",
+      "Could not import project": "无法导入项目",
+      "OpenWiki integration (OKF v0.3)": "OpenWiki 集成（OKF v0.3）",
+      "CLI: {ver}": "CLI：{ver}",
+      "Built-in OKF engine": "内置 OKF 引擎",
+      "Scanning…": "扫描中…",
+      "Scan": "扫描",
+      "Syncing…": "同步中…",
+      "Sync / Build OpenWiki": "同步 / 构建 OpenWiki",
+      "Global OpenWiki found (~/.openwiki)": "检测到全局 OpenWiki（~/.openwiki）",
+      "{n} personal wiki page(s)": "{n} 篇个人知识页",
+      "Import to personal memory": "导入到个人记忆",
+      "Detected unregistered OpenWiki folders": "检测到未注册但含 OpenWiki 的目录",
+      "Register & import": "注册并导入",
+      "{src} · {n} page(s){stale}": "{src} · {n} 页{stale}",
+      "DS Bot managed OKF": "DS Bot 托管 OKF",
+      "Repo OpenWiki": "仓库自带 OpenWiki",
+      "stale": "已过期",
+      "No OpenWiki yet for this project. Click Sync / Build OpenWiki to generate OKF pages.": "该项目暂无 OpenWiki。点击「同步 / 构建 OpenWiki」生成 OKF 知识页。",
+      "Sync back to repo openwiki/": "同步写回仓库 openwiki/",
+      "Sources": "证据来源",
+      "Linked wish trees ({n})": "关联的许愿树（{n}）",
+      "Start wish from this project": "基于此项目许愿",
+      "No wish trees linked to this project yet.": "暂无关联到此项目的许愿树。",
+      "Open in Wish Tree": "在许愿树中打开"
     };
     Object.assign(ZH, WIKI_ZH);
     PROACTIVE_ZH = {
@@ -4475,7 +4525,15 @@ var init_zh = __esm({
       "Auto-inspect this project periodically": "定期自动巡检此项目",
       "Repository path (optional)": "仓库路径（可选）",
       "Leave blank to use current runtime folder": "留空则使用当前运行目录",
-      "Save path": "保存路径"
+      "Save path": "保存路径",
+      "Deep inspection started in background…": "深度体检已在后台启动…",
+      "Outsider review started in background…": "局外人体验已在后台启动…",
+      "Idle task started in background…": "闲置任务已在后台启动…",
+      "Background harness runs": "后台 Harness 运行记录",
+      "Refresh": "刷新",
+      "Trace": "轨迹",
+      "Hide evidence ({n})": "收起证据（{n}）",
+      "Evidence ({n})": "证据（{n}）"
     };
     Object.assign(ZH, PROACTIVE_ZH);
     Object.assign(ZH, {
@@ -4502,7 +4560,17 @@ var init_zh = __esm({
       "Sign in with your ChatGPT account.": "使用你的 ChatGPT 账号登录。",
       "Sign in with your SpaceXSI account.": "使用你的 SpaceXSI 账号登录。",
       "Start with a blank setup": "从空白状态开始",
-      "Subscription plans": "订阅套餐"
+      "Subscription plans": "订阅套餐",
+      "Require approval for Main Bot project assignment": "主 Bot 分配项目与派发 Harness 任务前需确认",
+      "Ask for confirmation before the Main Bot creates or assigns Harness projects or dispatches Harness coding tasks. Turn off to trust the Main Bot directly.": "开启后，主 Bot 新建或分配 Harness 项目以及派发编程任务前会弹出确认卡；关闭后直接信任主 Bot。",
+      "Enter a project name or folder path first": "请先填写项目名称或文件夹路径",
+      "Harness project created in sandbox root.": "已在沙箱项目根目录创建 Harness 项目。",
+      "Removed project assignment.": "已取消该项目的 Bot 分配。",
+      "Assigned project to Bot.": "已将该 Harness 项目分配给 Bot。",
+      "Could not update assignment": "更新项目分配失败",
+      "Folder path (optional; leave blank to create under {root})": "文件夹路径（留空则自动创建于 {root} 下）",
+      "Short folder slug (optional, e.g. my-app)": "目录短名（可选，例如 my-app）",
+      "Sandbox": "沙箱"
     });
   }
 });
@@ -35555,7 +35623,9 @@ function createTeamStore({
     inbox: false,
     envisager: false,
     envisagerTreeId: null,
+    envisagerPrefill: null,
     wiki: false,
+    wikiProjectId: null,
     proactive: false,
     chatCovered: false,
     messageJump: null,
@@ -42546,29 +42616,32 @@ function teamActions({ call: call2, after, partFor, roster, ui, live: live2, car
   return {
     // The pane starts at the rail's edge, so a floating drawer would stick out from under it.
     openNewChat: (mode, sectionId = null) => {
-      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), newChat: mode, newChatSection: sectionId ?? null, inbox: false, inboxTarget: null, envisager: false, envisagerTreeId: null, wiki: false, proactive: false, menu: null, palette: null, leftDrawer: false }));
+      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), newChat: mode, newChatSection: sectionId ?? null, inbox: false, inboxTarget: null, envisager: false, envisagerTreeId: null, envisagerPrefill: null, wiki: false, wikiProjectId: null, proactive: false, menu: null, palette: null, leftDrawer: false }));
     },
     // The inbox page sits over the conversation column like New chat (inbox.js).
     openInbox: () => {
-      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), inbox: true, inboxTarget: null, envisager: false, envisagerTreeId: null, wiki: false, proactive: false, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }));
+      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), inbox: true, inboxTarget: null, envisager: false, envisagerTreeId: null, envisagerPrefill: null, wiki: false, wikiProjectId: null, proactive: false, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }));
     },
     closeInbox: () => {
       ui.set((state) => state.inbox ? { ...state, inbox: false, inboxTarget: null } : state);
     },
-    openEnvisager: (treeId = null) => {
-      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), envisager: true, envisagerTreeId: typeof treeId === "string" && treeId ? treeId : null, wiki: false, proactive: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }));
+    openEnvisager: (target = null) => {
+      const isObj = target !== null && typeof target === "object";
+      const treeId = typeof target === "string" && target ? target : isObj && typeof target.treeId === "string" && target.treeId ? target.treeId : null;
+      const prefill = isObj && !treeId ? target : null;
+      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), envisager: true, envisagerTreeId: treeId, envisagerPrefill: prefill, wiki: false, wikiProjectId: null, proactive: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }));
     },
     closeEnvisager: () => {
-      ui.set((state) => state.envisager ? { ...state, envisager: false, envisagerTreeId: null } : state);
+      ui.set((state) => state.envisager ? { ...state, envisager: false, envisagerTreeId: null, envisagerPrefill: null } : state);
     },
-    openWiki: () => {
-      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), wiki: true, envisager: false, envisagerTreeId: null, proactive: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }));
+    openWiki: (projectId = null) => {
+      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), wiki: true, wikiProjectId: typeof projectId === "string" && projectId ? projectId : null, envisager: false, envisagerTreeId: null, envisagerPrefill: null, proactive: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }));
     },
     closeWiki: () => {
-      ui.set((state) => state.wiki ? { ...state, wiki: false } : state);
+      ui.set((state) => state.wiki ? { ...state, wiki: false, wikiProjectId: null } : state);
     },
     openProactive: () => {
-      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), proactive: true, wiki: false, envisager: false, envisagerTreeId: null, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }));
+      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), proactive: true, wiki: false, wikiProjectId: null, envisager: false, envisagerTreeId: null, envisagerPrefill: null, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }));
     },
     closeProactive: () => {
       ui.set((state) => state.proactive ? { ...state, proactive: false } : state);
@@ -42830,7 +42903,9 @@ function teamActions({ call: call2, after, partFor, roster, ui, live: live2, car
           inbox: false,
           envisager: false,
           envisagerTreeId: null,
+          envisagerPrefill: null,
           wiki: false,
+          wikiProjectId: null,
           proactive: false,
           groupActivity: null,
           details: keepPanel ? state.details : null,
@@ -43568,6 +43643,7 @@ function createBrowserController({
           inbox: false,
           envisager: false,
           wiki: false,
+          wikiProjectId: null,
           proactive: false,
           details: currentTarget.detailsId,
           view: "browser",
@@ -43777,7 +43853,9 @@ function createBrowserController({
       ...state,
       inbox: false,
       envisager: false,
+      envisagerPrefill: null,
       wiki: false,
+      wikiProjectId: null,
       proactive: false,
       details: target.detailsId,
       view: "browser",
@@ -110005,6 +110083,20 @@ function GeneralPage({ roster, actions, run: run2, dsh, openAdvanced = 0 }) {
         }),
         prefs.defaultBotPreset ? (0, import_react110.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: readOnly, onClick: () => run2(actions.setPrefs({ defaultBotPreset: null })) }, t("Reset")) : null
       ),
+      (0, import_react110.createElement)(
+        SettingRow,
+        {
+          label: t("Require approval for Main Bot project assignment"),
+          hint: t("Ask for confirmation before the Main Bot creates or assigns Harness projects or dispatches Harness coding tasks. Turn off to trust the Main Bot directly."),
+          settingId: "project-assign-approval"
+        },
+        (0, import_react110.createElement)(Switch, {
+          label: t("Require approval for Main Bot project assignment"),
+          on: prefs.requireProjectAssignApproval !== false,
+          disabled: readOnly,
+          onChange: (requireProjectAssignApproval) => run2(actions.setPrefs({ requireProjectAssignApproval }))
+        })
+      ),
       ...newBotDsh.map((id) => dshItem(dsh, id))
     ),
     (0, import_react110.createElement)(
@@ -120623,12 +120715,15 @@ function statusLabel(status) {
   if (status === "synthesized") return t("Ready to run");
   return t("Exploring");
 }
-function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
+function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null, initialPrefill = null }) {
   const [tab, setTab] = (0, import_react134.useState)("explore");
   const [loadingState, setLoadingState] = (0, import_react134.useState)(true);
   const [busy, setBusy] = (0, import_react134.useState)("");
   const [error, setError] = (0, import_react134.useState)("");
   const [notice, setNotice] = (0, import_react134.useState)("");
+  const [activeRun, setActiveRun] = (0, import_react134.useState)(null);
+  const [showRunTrace, setShowRunTrace] = (0, import_react134.useState)(false);
+  const [deepGrow, setDeepGrow] = (0, import_react134.useState)(false);
   const [evState, setEvState] = (0, import_react134.useState)({
     config: {},
     effectiveModelRef: null,
@@ -120738,6 +120833,60 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
     if (initialTreeId) void handleOpenTree(initialTreeId);
   }, [initialTreeId, handleOpenTree]);
   (0, import_react134.useEffect)(() => {
+    if (!initialPrefill || typeof initialPrefill !== "object") return;
+    if (initialPrefill.mode) setMode(initialPrefill.mode);
+    if (initialPrefill.scope?.kind === "project" && initialPrefill.scope.projectId) {
+      setScopeChoice(`project:${initialPrefill.scope.projectId}`);
+    } else if (initialPrefill.scope?.kind === "folder" && initialPrefill.scope.folder) {
+      setScopeChoice("folder");
+      setCustomFolder(initialPrefill.scope.folder);
+    }
+    if (typeof initialPrefill.prompt === "string") setPrompt(initialPrefill.prompt);
+    setTree(null);
+    setViewMode("tree");
+    setTab("explore");
+  }, [initialPrefill]);
+  (0, import_react134.useEffect)(() => {
+    if (!activeRun?.id || activeRun.status !== "running") return void 0;
+    const timer3 = setInterval(async () => {
+      try {
+        const res = await call("harness-run", { runId: activeRun.id });
+        const run2 = res?.run;
+        if (!run2) return;
+        setActiveRun(run2);
+        if (run2.status === "running") return;
+        clearInterval(timer3);
+        setBusy("");
+        if (run2.status === "completed" && run2.result?.tree) {
+          mergeTreeSummary(run2.result.summary);
+          if (run2.kind === "envisager-synthesize") {
+            setTree(run2.result.tree);
+            syncSynthDraft(run2.result.synthesis ?? run2.result.tree.synthesis);
+            setViewMode("synthesis");
+          } else {
+            applyOpenedTree(run2.result.tree, false);
+          }
+          setActiveRun(null);
+        } else if (run2.status === "failed") {
+          setError(run2.error || t("Background exploration failed"));
+        } else if (run2.status === "cancelled") {
+          setNotice(t("Exploration cancelled."));
+          setActiveRun(null);
+        }
+      } catch {
+      }
+    }, 1200);
+    return () => clearInterval(timer3);
+  }, [activeRun?.id, activeRun?.status, applyOpenedTree]);
+  const handleCancelActiveRun = async () => {
+    if (!activeRun?.id) return;
+    try {
+      const res = await call("harness-cancel", { runId: activeRun.id });
+      if (res?.run) setActiveRun(res.run);
+    } catch {
+    }
+  };
+  (0, import_react134.useEffect)(() => {
     const onKey = (event) => {
       if (event.defaultPrevented || event.key !== "Escape") return;
       if (deleteTarget) return;
@@ -120797,13 +120946,24 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
       return;
     }
     setBusy("start");
+    let waitAsync = false;
     try {
+      const scopePayload = resolveScopePayload();
+      const useAsync = scopePayload.kind === "project" || scopePayload.kind === "folder";
       const res = await call("envisager-start", {
         mode,
-        scope: resolveScopePayload(),
+        scope: scopePayload,
         prompt: prompt.trim(),
-        language: activeLang
+        language: activeLang,
+        ...useAsync ? { deep: true, async: true } : {}
       });
+      if (res?.async && res?.run) {
+        waitAsync = true;
+        setActiveRun(res.run);
+        setShowRunTrace(false);
+        setPrompt("");
+        return;
+      }
       if (res?.tree) {
         mergeTreeSummary(res.summary);
         setTree(res.tree);
@@ -120816,7 +120976,7 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
     } catch (err) {
       setError(err?.message || t("Could not generate wish bubbles"));
     } finally {
-      setBusy("");
+      if (!waitAsync) setBusy("");
     }
   };
   const handleGrow = (0, import_react134.useCallback)(async (parentIds) => {
@@ -120824,20 +120984,28 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
     setError("");
     setNotice("");
     const key = parentKeyOf(parentIds);
-    if (parentIds.length === 1 && userNote.trim() === "" && tree.batches?.[key]?.nodeIds?.length > 0) {
+    if (!deepGrow && parentIds.length === 1 && userNote.trim() === "" && tree.batches?.[key]?.nodeIds?.length > 0) {
       setActiveParentIds(parentIds);
       setSelectedIds([]);
       setViewMode("tree");
       return;
     }
     setBusy("grow");
+    let waitAsync = false;
     try {
       const res = await call("envisager-grow", {
         treeId: tree.id,
         parentIds,
         userNote: userNote.trim(),
-        language: activeLang
+        language: activeLang,
+        ...deepGrow ? { deep: true, async: true } : {}
       });
+      if (res?.async && res?.run) {
+        waitAsync = true;
+        setActiveRun(res.run);
+        setShowRunTrace(false);
+        return;
+      }
       if (res?.tree) {
         setTree(res.tree);
         mergeTreeSummary(res.summary);
@@ -120849,9 +121017,9 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
     } catch (err) {
       setError(err?.message || t("Could not grow the next branch"));
     } finally {
-      setBusy("");
+      if (!waitAsync) setBusy("");
     }
-  }, [tree, userNote, activeLang]);
+  }, [tree, userNote, activeLang, deepGrow]);
   const handleReroll = async () => {
     if (!tree) return;
     setError("");
@@ -120967,13 +121135,22 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
     setError("");
     setNotice("");
     setBusy("synth");
+    let waitAsync = false;
     try {
+      const useAsync = Boolean(tree.scope?.projectId || tree.scope?.workDir);
       const res = await call("envisager-synthesize", {
         treeId: tree.id,
         nodeId: targetId,
         userNote: userNote.trim(),
-        language: activeLang
+        language: activeLang,
+        ...useAsync ? { deep: true, async: true } : {}
       });
+      if (res?.async && res?.run) {
+        waitAsync = true;
+        setActiveRun(res.run);
+        setShowRunTrace(false);
+        return;
+      }
       if (res?.tree) {
         setTree(res.tree);
         mergeTreeSummary(res.summary);
@@ -120982,6 +121159,28 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
       }
     } catch (err) {
       setError(err?.message || t("Could not synthesize this wish"));
+    } finally {
+      if (!waitAsync) setBusy("");
+    }
+  };
+  const handlePromoteToWiki = async (nodeId) => {
+    if (!tree) return;
+    setError("");
+    setNotice("");
+    setBusy(nodeId ? `wiki:${nodeId}` : "wiki-synth");
+    try {
+      const res = await call("envisager-promote-wiki", {
+        treeId: tree.id,
+        ...nodeId ? { nodeId } : {},
+        docKey: "decisions"
+      });
+      if (res?.tree) {
+        setTree(res.tree);
+        mergeTreeSummary(res.summary);
+      }
+      setNotice(t("Sent to Living Wiki proposals."));
+    } catch (err) {
+      setError(err?.message || t("Could not send to Wiki"));
     } finally {
       setBusy("");
     }
@@ -121157,9 +121356,63 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
   const toggleSelect = (id) => {
     setSelectedIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
   };
+  const selectedProjectMeta = (0, import_react134.useMemo)(() => {
+    if (!scopeChoice.startsWith("project:")) return null;
+    const pid = scopeChoice.slice(8);
+    return (evState.scopes.projects ?? []).find((p) => p.id === pid) ?? null;
+  }, [scopeChoice, evState.scopes.projects]);
+  const renderRunCard = () => {
+    if (!activeRun) return null;
+    const steps = Array.isArray(activeRun.steps) ? activeRun.steps : [];
+    return (0, import_react134.createElement)(
+      "div",
+      { className: "bt-ev-card bt-ev-run-card" },
+      (0, import_react134.createElement)(
+        "div",
+        { className: "bt-ev-nav" },
+        (0, import_react134.createElement)(
+          "div",
+          { className: "bt-ev-bubble-title-row" },
+          (0, import_react134.createElement)("strong", null, activeRun.title),
+          (0, import_react134.createElement)("span", { className: "bt-ev-pill", "data-status": activeRun.status === "completed" ? "implemented" : "synthesized" }, activeRun.status),
+          (0, import_react134.createElement)("span", { className: "bt-ev-recent-meta" }, t("{n} tool step(s)", { n: steps.length }))
+        ),
+        (0, import_react134.createElement)(
+          "div",
+          { className: "bt-ev-nav-right" },
+          steps.length > 0 ? (0, import_react134.createElement)("button", {
+            type: "button",
+            className: "bt-ev-ghost",
+            onClick: () => setShowRunTrace((prev) => !prev)
+          }, showRunTrace ? t("Hide trace") : t("Show trace")) : null,
+          activeRun.status === "running" ? (0, import_react134.createElement)("button", {
+            type: "button",
+            className: "bt-ev-danger-btn",
+            onClick: handleCancelActiveRun
+          }, t("Cancel")) : (0, import_react134.createElement)("button", {
+            type: "button",
+            className: "bt-ev-ghost",
+            onClick: () => setActiveRun(null)
+          }, t("Dismiss"))
+        )
+      ),
+      activeRun.currentAction ? (0, import_react134.createElement)("div", { className: "bt-ev-recent-meta" }, activeRun.currentAction) : null,
+      showRunTrace && steps.length > 0 ? (0, import_react134.createElement)(
+        "div",
+        { className: "bt-ev-trace" },
+        steps.map((step) => (0, import_react134.createElement)(
+          "div",
+          { key: step.index, className: "bt-ev-trace-row" },
+          (0, import_react134.createElement)("code", null, `#${step.index} ${step.tool}${step.args ? `(${step.args})` : ""}`),
+          (0, import_react134.createElement)("span", { className: "bt-ev-recent-meta" }, step.summary)
+        ))
+      ) : null
+    );
+  };
   const renderStartView = () => (0, import_react134.createElement)(
     "div",
     { className: "bt-ev-start" },
+    renderRunCard(),
     (0, import_react134.createElement)(
       "div",
       { className: "bt-ev-hero" },
@@ -121180,6 +121433,17 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
           label: t("Context"),
           className: "bt-ev-select"
         }),
+        selectedProjectMeta ? (0, import_react134.createElement)(
+          "div",
+          { className: "bt-ev-kb-bar" },
+          (0, import_react134.createElement)("span", { className: "bt-ev-pill" }, selectedProjectMeta.wikiSummary?.hasOpenWiki ? t("OpenWiki · {n} page(s)", { n: selectedProjectMeta.wikiSummary.openwikiPageCount ?? 0 }) : t("Living Wiki linked")),
+          selectedProjectMeta.wikiSummary?.staleCount > 0 ? (0, import_react134.createElement)("span", { className: "bt-ev-pill", "data-status": "excluded" }, t("{n} stale", { n: selectedProjectMeta.wikiSummary.staleCount })) : null,
+          (0, import_react134.createElement)("button", {
+            type: "button",
+            className: "bt-ev-link-btn",
+            onClick: () => actions.openWiki?.(selectedProjectMeta.id)
+          }, t("Open Wiki"))
+        ) : null,
         scopeChoice === "folder" ? (0, import_react134.createElement)("input", {
           type: "text",
           className: "bt-ev-input",
@@ -121269,6 +121533,7 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
     return (0, import_react134.createElement)(
       "div",
       { className: "bt-ev-stage" },
+      renderRunCard(),
       (0, import_react134.createElement)(
         "div",
         { className: "bt-ev-nav" },
@@ -121310,6 +121575,11 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
         (0, import_react134.createElement)(
           "div",
           { className: "bt-ev-nav-right" },
+          tree.scope?.projectId ? (0, import_react134.createElement)("button", {
+            type: "button",
+            className: "bt-ev-ghost",
+            onClick: () => actions.openWiki?.(tree.scope.projectId)
+          }, t("Open Wiki")) : null,
           (0, import_react134.createElement)("span", { className: "bt-ev-depth" }, t("Layer {n}", { n: parentDepth + 1 })),
           (0, import_react134.createElement)("button", {
             type: "button",
@@ -121375,7 +121645,12 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
                     hasChildren ? (0, import_react134.createElement)("span", { className: "bt-ev-pill" }, t("Has branch")) : null,
                     isExcluded ? (0, import_react134.createElement)("span", { className: "bt-ev-pill", "data-status": "excluded" }, t("Excluded")) : null
                   ),
-                  node.summary ? (0, import_react134.createElement)("p", null, node.summary) : null
+                  node.summary ? (0, import_react134.createElement)("p", null, node.summary) : null,
+                  node.evidence?.length > 0 ? (0, import_react134.createElement)(
+                    "div",
+                    { className: "bt-ev-saved-chips" },
+                    node.evidence.slice(0, 3).map((ev, eIdx) => (0, import_react134.createElement)("span", { key: eIdx, className: "bt-ev-chip" }, ev))
+                  ) : null
                 )
               ),
               (0, import_react134.createElement)(
@@ -121399,6 +121674,13 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
                   disabled: isWorking,
                   onClick: () => handleToggleSave(node.id)
                 }, node.saved ? "★" : "☆"),
+                node.saved && tree.scope?.projectId ? (0, import_react134.createElement)("button", {
+                  type: "button",
+                  className: "bt-ev-icon-btn",
+                  title: t("Send to Living Wiki proposal"),
+                  disabled: isWorking,
+                  onClick: () => handlePromoteToWiki(node.id)
+                }, "↗") : null,
                 !isExcluded ? (0, import_react134.createElement)("button", {
                   type: "button",
                   className: "bt-ev-icon-btn",
@@ -121470,6 +121752,17 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
         (0, import_react134.createElement)(
           "div",
           { className: "bt-ev-bar-actions" },
+          tree.scope?.projectId || tree.scope?.workDir ? (0, import_react134.createElement)(
+            "label",
+            { className: "bt-ev-deep-toggle" },
+            (0, import_react134.createElement)("input", {
+              type: "checkbox",
+              checked: deepGrow,
+              disabled: isWorking,
+              onChange: (event) => setDeepGrow(event.target.checked)
+            }),
+            (0, import_react134.createElement)("span", null, t("Deep tools"))
+          ) : null,
           (0, import_react134.createElement)("button", {
             type: "button",
             className: "bt-ev-ghost",
@@ -121521,13 +121814,19 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
             disabled: isWorking,
             onClick: handleSaveSynthesis
           },
+          tree?.scope?.projectId ? {
+            label: busy === "wiki-synth" ? t("Sending…") : t("Send to Wiki"),
+            variant: "secondary",
+            disabled: isWorking,
+            onClick: () => handlePromoteToWiki(void 0)
+          } : null,
           {
             label: t("Back to tree"),
             variant: "quiet",
             disabled: isWorking,
             onClick: () => setViewMode("tree")
           }
-        ]
+        ].filter(Boolean)
       },
       (0, import_react134.createElement)(
         "div",
@@ -121917,6 +122216,12 @@ var ENVISAGER_CSS = `
 .bt-ev-empty{padding:28px 16px}
 .bt-ev-dialog-copy{margin:0 0 16px;font-size:13px;line-height:20px;color:var(--bt-ink-2)}
 .bt-ev-dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+.bt-ev-kb-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px}
+.bt-ev-deep-toggle{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--bt-ink-2);cursor:pointer;white-space:nowrap}
+.bt-ev-run-card{border-color:color-mix(in srgb,var(--bt-accent) 45%,var(--bt-line))}
+.bt-ev-trace{display:flex;flex-direction:column;gap:4px;max-height:200px;overflow:auto;padding-top:6px;border-top:1px solid var(--bt-line)}
+.bt-ev-trace-row{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.bt-ev-trace-row code{font-family:var(--bt-mono);font-size:11px;color:var(--bt-ink)}
 @media (max-width:720px){
   .bt-ev-excl-add{grid-template-columns:1fr}
   .bt-ev-top{padding:10px 14px}
@@ -121938,7 +122243,7 @@ var RISK_OPTIONS = [
   { value: "balanced", label: "Balanced" },
   { value: "strict", label: "Strict approval" }
 ];
-function WikiPane({ paneLeft, roster, actions }) {
+function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
   const [tab, setTab] = (0, import_react135.useState)("wiki");
   const [loading, setLoading] = (0, import_react135.useState)(true);
   const [busy, setBusy] = (0, import_react135.useState)("");
@@ -121953,14 +122258,21 @@ function WikiPane({ paneLeft, roster, actions }) {
     proposals: [],
     pendingProposals: 0,
     journal: [],
-    skillCount: 0
+    skillCount: 0,
+    openwiki: { detected: false },
+    openwikiEnv: { cli: { installed: false }, globalPersonal: { detected: false, pages: [] }, unregisteredCandidates: [] },
+    relatedWishes: []
   });
+  const [openwikiPage, setOpenwikiPage] = (0, import_react135.useState)(null);
+  const [activeSyncRun, setActiveSyncRun] = (0, import_react135.useState)(null);
   const [editingProj, setEditingProj] = (0, import_react135.useState)(null);
   const [projName, setProjName] = (0, import_react135.useState)("");
+  const [projSlug, setProjSlug] = (0, import_react135.useState)("");
   const [projRootDir, setProjRootDir] = (0, import_react135.useState)("");
   const [projVision, setProjVision] = (0, import_react135.useState)("");
   const [projRisk, setProjRisk] = (0, import_react135.useState)("balanced");
   const [deleteTarget, setDeleteTarget] = (0, import_react135.useState)(null);
+  const [harnessStatus, setHarnessStatus] = (0, import_react135.useState)({ projectsRoot: "/workspace/projects", projects: [], bots: [], rooms: [], tasks: [] });
   const [wikiScope, setWikiScope] = (0, import_react135.useState)("personal");
   const [docKey, setDocKey] = (0, import_react135.useState)("vision");
   const [docText, setDocText] = (0, import_react135.useState)("");
@@ -121991,9 +122303,23 @@ function WikiPane({ paneLeft, roster, actions }) {
           proposals: Array.isArray(data.proposals) ? data.proposals : [],
           pendingProposals: Number(data.pendingProposals) || 0,
           journal: Array.isArray(data.journal) ? data.journal : [],
-          skillCount: Number(data.skillCount) || 0
+          skillCount: Number(data.skillCount) || 0,
+          openwiki: data.openwiki ?? { detected: false },
+          openwikiEnv: data.openwikiEnv ?? { cli: { installed: false }, globalPersonal: { detected: false, pages: [] }, unregisteredCandidates: [] },
+          relatedWishes: Array.isArray(data.relatedWishes) ? data.relatedWishes : []
         });
       }
+      call("harness-projects-status", {}).then((hs) => {
+        if (seq !== stateSeq.current || !hs || typeof hs !== "object") return;
+        setHarnessStatus({
+          projectsRoot: hs.projectsRoot ?? "/workspace/projects",
+          projects: Array.isArray(hs.projects) ? hs.projects : [],
+          bots: Array.isArray(hs.bots) ? hs.bots : [],
+          rooms: Array.isArray(hs.rooms) ? hs.rooms : [],
+          tasks: Array.isArray(hs.tasks) ? hs.tasks : []
+        });
+      }).catch(() => {
+      });
     } catch (err) {
       if (seq !== stateSeq.current) return;
       setError(err?.message || t("Could not load Living Wiki"));
@@ -122002,9 +122328,35 @@ function WikiPane({ paneLeft, roster, actions }) {
     }
   }, []);
   (0, import_react135.useEffect)(() => {
-    void refreshState();
+    if (initialProjectId) {
+      setWikiScope(initialProjectId);
+      void refreshState(initialProjectId);
+    } else {
+      void refreshState();
+    }
     paneRef.current?.focus?.();
-  }, [refreshState]);
+  }, [refreshState, initialProjectId]);
+  (0, import_react135.useEffect)(() => {
+    if (!activeSyncRun?.id || activeSyncRun.status !== "running") return void 0;
+    const timer3 = setInterval(async () => {
+      try {
+        const res = await call("harness-run", { runId: activeSyncRun.id });
+        if (!res?.run) return;
+        setActiveSyncRun(res.run);
+        if (res.run.status !== "running") {
+          clearInterval(timer3);
+          if (res.run.status === "completed") {
+            setNotice(res.run.resultSummary || t("OpenWiki sync completed."));
+            await refreshState(wikiScope === "personal" ? state.activeProjectId : wikiScope);
+          } else if (res.run.status === "failed") {
+            setError(res.run.error || t("OpenWiki sync failed"));
+          }
+        }
+      } catch {
+      }
+    }, 1200);
+    return () => clearInterval(timer3);
+  }, [activeSyncRun?.id, activeSyncRun?.status, refreshState, wikiScope, state.activeProjectId]);
   (0, import_react135.useEffect)(() => () => {
     clearTimeout(searchTimer.current);
     searchSeq.current += 1;
@@ -122029,8 +122381,112 @@ function WikiPane({ paneLeft, roster, actions }) {
   const handleSelectWikiScope = async (nextScope) => {
     setWikiScope(nextScope);
     setSearchHits(null);
+    setOpenwikiPage(null);
     if (nextScope !== "personal") {
       await refreshState(nextScope);
+    }
+  };
+  const handleOpenOpenWikiPage = async (scopeName, projectId, relPath) => {
+    setError("");
+    setBusy(`ow-read:${relPath}`);
+    try {
+      const res = await call("wiki-read", {
+        scope: scopeName,
+        ...scopeName === "openwiki" ? { projectId } : {},
+        docKey: relPath
+      });
+      if (res) setOpenwikiPage(res);
+    } catch (err) {
+      setError(err?.message || t("Could not read OpenWiki page"));
+    } finally {
+      setBusy("");
+    }
+  };
+  const handleScanOpenWiki = async () => {
+    setError("");
+    setNotice("");
+    setBusy("ow-scan");
+    try {
+      const env = await call("wiki-openwiki-scan", { refresh: true });
+      if (env) setState((prev) => ({ ...prev, openwikiEnv: env }));
+      setNotice(t("OpenWiki environment scan completed."));
+    } catch (err) {
+      setError(err?.message || t("Could not scan OpenWiki"));
+    } finally {
+      setBusy("");
+    }
+  };
+  const handleToggleSyncToRepo = async (projectId, nextVal) => {
+    setError("");
+    setBusy("ow-cfg");
+    try {
+      await call("wiki-openwiki-config", { projectId, syncToRepo: nextVal });
+      await refreshState(projectId);
+      setNotice(nextVal ? t("OpenWiki will sync back to repository openwiki/.") : t("OpenWiki stays centralized inside DS Bot data."));
+    } catch (err) {
+      setError(err?.message || t("Could not update OpenWiki config"));
+    } finally {
+      setBusy("");
+    }
+  };
+  const handleSyncOpenWiki = async (projectId) => {
+    if (!projectId || projectId === "personal") return;
+    setError("");
+    setNotice("");
+    setBusy("ow-sync");
+    try {
+      const res = await call("wiki-openwiki-sync", { projectId, async: true });
+      if (res?.async && res?.run) {
+        setActiveSyncRun(res.run);
+        setNotice(t("OpenWiki sync started in background…"));
+      } else {
+        setNotice(res?.summary || t("OpenWiki sync completed."));
+        await refreshState(projectId);
+      }
+    } catch (err) {
+      setError(err?.message || t("Could not sync OpenWiki"));
+    } finally {
+      setBusy("");
+    }
+  };
+  const handleCancelSyncRun = async () => {
+    if (!activeSyncRun?.id) return;
+    try {
+      const res = await call("harness-cancel", { runId: activeSyncRun.id });
+      if (res?.run) setActiveSyncRun(res.run);
+    } catch {
+    }
+  };
+  const handleImportPersonalOpenWiki = async () => {
+    setError("");
+    setNotice("");
+    setBusy("ow-import-personal");
+    try {
+      const res = await call("wiki-openwiki-import-personal", {});
+      await refreshState(wikiScope === "personal" ? state.activeProjectId : wikiScope);
+      setNotice(t("Imported {n} page(s) from personal OpenWiki.", { n: res?.imported ?? 0 }));
+    } catch (err) {
+      setError(err?.message || t("Could not import personal OpenWiki"));
+    } finally {
+      setBusy("");
+    }
+  };
+  const handleRegisterCandidate = async (cand) => {
+    setError("");
+    setNotice("");
+    setBusy(`reg:${cand.dir}`);
+    try {
+      const res = await call("projects-create", { name: cand.name, rootDir: cand.dir });
+      const nextId = res?.project?.id;
+      if (nextId) {
+        setWikiScope(nextId);
+        await refreshState(nextId);
+        setNotice(t("Project imported and linked with OpenWiki."));
+      }
+    } catch (err) {
+      setError(err?.message || t("Could not import project"));
+    } finally {
+      setBusy("");
     }
   };
   const handleSaveDoc = async () => {
@@ -122091,6 +122547,7 @@ function WikiPane({ paneLeft, roster, actions }) {
   const resetProjectForm = () => {
     setEditingProj(null);
     setProjName("");
+    setProjSlug("");
     setProjRootDir("");
     setProjVision("");
     setProjRisk("balanced");
@@ -122098,8 +122555,8 @@ function WikiPane({ paneLeft, roster, actions }) {
   const handleSaveProject = async () => {
     setError("");
     setNotice("");
-    if (!editingProj && !projRootDir.trim()) {
-      setError(t("Enter a project folder path first"));
+    if (!editingProj && !projRootDir.trim() && !projSlug.trim() && !projName.trim()) {
+      setError(t("Enter a project name or folder path first"));
       return;
     }
     setBusy("save-proj");
@@ -122113,6 +122570,16 @@ function WikiPane({ paneLeft, roster, actions }) {
         });
         await refreshState(editingProj.id);
         setNotice(t("Project updated."));
+      } else if (!projRootDir.trim()) {
+        const res = await call("harness-project-create", {
+          name: projName.trim() || projSlug.trim(),
+          slug: projSlug.trim() || void 0,
+          vision: projVision.trim(),
+          riskPolicy: projRisk
+        });
+        const nextId = res?.project?.id ?? state.activeProjectId;
+        await refreshState(nextId);
+        setNotice(t("Harness project created in sandbox root."));
       } else {
         const res = await call("projects-create", {
           name: projName.trim(),
@@ -122127,6 +122594,25 @@ function WikiPane({ paneLeft, roster, actions }) {
       resetProjectForm();
     } catch (err) {
       setError(err?.message || t("Could not save project"));
+    } finally {
+      setBusy("");
+    }
+  };
+  const handleToggleAssignBot = async (projectId, botId, assigned) => {
+    setError("");
+    setNotice("");
+    setBusy(`assign:${projectId}:${botId}`);
+    try {
+      await call("harness-assign", {
+        targetType: "bot",
+        targetId: botId,
+        projectIds: [projectId],
+        mode: assigned ? "remove" : "add"
+      });
+      await refreshState(projectId);
+      setNotice(assigned ? t("Removed project assignment.") : t("Assigned project to Bot."));
+    } catch (err) {
+      setError(err?.message || t("Could not update assignment"));
     } finally {
       setBusy("");
     }
@@ -122261,15 +122747,23 @@ function WikiPane({ paneLeft, roster, actions }) {
       (0, import_react135.createElement)(
         "div",
         { className: "bt-wk-field" },
-        (0, import_react135.createElement)("label", { className: "bt-wk-label" }, t("Folder path")),
+        (0, import_react135.createElement)("label", { className: "bt-wk-label" }, editingProj ? t("Folder path") : t("Folder path (optional; leave blank to create under {root})", { root: harnessStatus.projectsRoot })),
         (0, import_react135.createElement)("input", {
           type: "text",
           className: "bt-wk-input",
           value: projRootDir,
-          placeholder: t("/path/to/project"),
+          placeholder: harnessStatus.projectsRoot ? `${harnessStatus.projectsRoot}/my-app` : t("/path/to/project"),
           readOnly: readOnly || Boolean(editingProj),
           onChange: (event) => setProjRootDir(event.target.value)
         }),
+        !editingProj && !projRootDir.trim() ? (0, import_react135.createElement)("input", {
+          type: "text",
+          className: "bt-wk-input",
+          value: projSlug,
+          placeholder: t("Short folder slug (optional, e.g. my-app)"),
+          readOnly,
+          onChange: (event) => setProjSlug(event.target.value)
+        }) : null,
         editingProj ? (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, t("Folder is managed by the DSH workspace.")) : null
       ),
       (0, import_react135.createElement)(
@@ -122300,52 +122794,73 @@ function WikiPane({ paneLeft, roster, actions }) {
     state.projects.length === 0 ? (0, import_react135.createElement)(EmptyState, { className: "bt-wk-empty" }, t("No projects registered yet. All Wiki files live safely inside DS Bot data.")) : (0, import_react135.createElement)(
       "div",
       { className: "bt-wk-stack" },
-      state.projects.map((proj) => (0, import_react135.createElement)(
-        "div",
-        { key: proj.id, className: "bt-wk-item" },
-        (0, import_react135.createElement)(
+      state.projects.map((proj) => {
+        const extra = harnessStatus.projects.find((hp) => hp.id === proj.id);
+        const sandboxLabel = extra?.sandbox ? `${extra.sandbox.name}${extra.sandbox.dedicated ? " ★" : ""}` : null;
+        const assignedBotIds = new Set((extra?.assigned?.bots ?? []).map((b2) => b2.id));
+        return (0, import_react135.createElement)(
           "div",
-          { className: "bt-wk-item-main" },
+          { key: proj.id, className: "bt-wk-item" },
           (0, import_react135.createElement)(
             "div",
-            { className: "bt-wk-item-top" },
-            (0, import_react135.createElement)("strong", null, proj.name),
-            (0, import_react135.createElement)("span", { className: "bt-wk-pill" }, t(RISK_OPTIONS.find((r) => r.value === proj.riskPolicy)?.label ?? "Balanced"))
+            { className: "bt-wk-item-main" },
+            (0, import_react135.createElement)(
+              "div",
+              { className: "bt-wk-item-top" },
+              (0, import_react135.createElement)("strong", null, proj.name),
+              (0, import_react135.createElement)("span", { className: "bt-wk-pill" }, t(RISK_OPTIONS.find((r) => r.value === proj.riskPolicy)?.label ?? "Balanced")),
+              sandboxLabel ? (0, import_react135.createElement)("span", { className: "bt-wk-pill" }, `${t("Sandbox")}: ${sandboxLabel}`) : null
+            ),
+            (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, proj.rootDir),
+            proj.vision ? (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, proj.vision) : null,
+            harnessStatus.bots.length > 0 ? (0, import_react135.createElement)(
+              "div",
+              { className: "bt-wk-doc-tabs", style: { marginTop: "6px" } },
+              harnessStatus.bots.map((bot) => {
+                const isAssigned = assignedBotIds.has(bot.id);
+                return (0, import_react135.createElement)("button", {
+                  key: bot.id,
+                  type: "button",
+                  className: "bt-wk-doc-btn",
+                  disabled: locked,
+                  "aria-pressed": isAssigned,
+                  onClick: () => handleToggleAssignBot(proj.id, bot.id, isAssigned)
+                }, `${isAssigned ? "✓ " : "+ "}${bot.name}`);
+              })
+            ) : null
           ),
-          (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, proj.rootDir),
-          proj.vision ? (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, proj.vision) : null
-        ),
-        (0, import_react135.createElement)(
-          "div",
-          { className: "bt-wk-actions" },
-          (0, import_react135.createElement)("button", {
-            type: "button",
-            className: "bt-wk-secondary",
-            onClick: () => {
-              void handleSelectWikiScope(proj.id);
-              setTab("wiki");
-            }
-          }, t("Open Wiki")),
-          (0, import_react135.createElement)("button", {
-            type: "button",
-            className: "bt-wk-ghost",
-            disabled: readOnly,
-            onClick: () => {
-              setEditingProj(proj);
-              setProjName(proj.name);
-              setProjRootDir(proj.rootDir);
-              setProjVision(proj.vision ?? "");
-              setProjRisk(proj.riskPolicy ?? "balanced");
-            }
-          }, t("Edit")),
-          (0, import_react135.createElement)("button", {
-            type: "button",
-            className: "bt-wk-ghost bt-wk-danger",
-            disabled: readOnly,
-            onClick: () => setDeleteTarget(proj)
-          }, t("Delete"))
-        )
-      ))
+          (0, import_react135.createElement)(
+            "div",
+            { className: "bt-wk-actions" },
+            (0, import_react135.createElement)("button", {
+              type: "button",
+              className: "bt-wk-secondary",
+              onClick: () => {
+                void handleSelectWikiScope(proj.id);
+                setTab("wiki");
+              }
+            }, t("Open Wiki")),
+            (0, import_react135.createElement)("button", {
+              type: "button",
+              className: "bt-wk-ghost",
+              disabled: readOnly,
+              onClick: () => {
+                setEditingProj(proj);
+                setProjName(proj.name);
+                setProjRootDir(proj.rootDir);
+                setProjVision(proj.vision ?? "");
+                setProjRisk(proj.riskPolicy ?? "balanced");
+              }
+            }, t("Edit")),
+            (0, import_react135.createElement)("button", {
+              type: "button",
+              className: "bt-wk-ghost bt-wk-danger",
+              disabled: readOnly,
+              onClick: () => setDeleteTarget(proj)
+            }, t("Delete"))
+          )
+        );
+      })
     )
   );
   const renderWikiTab = () => (0, import_react135.createElement)(
@@ -122388,6 +122903,15 @@ function WikiPane({ paneLeft, roster, actions }) {
                 return;
               }
               setSearchHits(null);
+              if (hit.kind === "openwiki") {
+                if (hit.projectId) {
+                  void handleSelectWikiScope(hit.projectId);
+                  void handleOpenOpenWikiPage("openwiki", hit.projectId, hit.path || hit.docKey);
+                } else {
+                  setNotice(`${hit.label}: ${hit.snippet}`);
+                }
+                return;
+              }
               if (hit.scope === "personal") setWikiScope("personal");
               else if (hit.projectId) {
                 void handleSelectWikiScope(hit.projectId);
@@ -122470,7 +122994,205 @@ function WikiPane({ paneLeft, roster, actions }) {
           }, t("Revert"))
         ))
       )
-    ) : null
+    ) : null,
+    renderOpenWikiCard(),
+    wikiScope !== "personal" ? renderRelatedWishesCard() : null
+  );
+  const renderOpenWikiCard = () => {
+    const env = state.openwikiEnv ?? {};
+    const cli = env.cli ?? {};
+    const personalOw = env.globalPersonal ?? {};
+    const candidates = Array.isArray(env.unregisteredCandidates) ? env.unregisteredCandidates : [];
+    const ow = state.openwiki ?? {};
+    const isProject = wikiScope !== "personal";
+    return (0, import_react135.createElement)(
+      "div",
+      { className: "bt-wk-card" },
+      (0, import_react135.createElement)(
+        "div",
+        { className: "bt-wk-toolbar" },
+        (0, import_react135.createElement)(
+          "div",
+          { className: "bt-wk-item-top" },
+          (0, import_react135.createElement)("strong", { className: "bt-wk-label" }, t("OpenWiki integration (OKF v0.3)")),
+          (0, import_react135.createElement)("span", { className: "bt-wk-pill" }, cli.installed ? t("CLI: {ver}", { ver: cli.version || "installed" }) : t("Built-in OKF engine"))
+        ),
+        (0, import_react135.createElement)(
+          "div",
+          { className: "bt-wk-actions" },
+          (0, import_react135.createElement)("button", {
+            type: "button",
+            className: "bt-wk-ghost",
+            disabled: locked,
+            onClick: handleScanOpenWiki
+          }, busy === "ow-scan" ? t("Scanning…") : t("Scan")),
+          isProject ? (0, import_react135.createElement)("button", {
+            type: "button",
+            className: "bt-wk-secondary",
+            disabled: locked || activeSyncRun?.status === "running",
+            onClick: () => handleSyncOpenWiki(wikiScope)
+          }, activeSyncRun?.status === "running" ? t("Syncing…") : t("Sync / Build OpenWiki")) : null
+        )
+      ),
+      activeSyncRun ? (0, import_react135.createElement)(
+        "div",
+        { className: "bt-wk-item" },
+        (0, import_react135.createElement)(
+          "div",
+          { className: "bt-wk-item-main" },
+          (0, import_react135.createElement)("strong", null, `${activeSyncRun.title} · ${activeSyncRun.status}`),
+          activeSyncRun.currentAction ? (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, activeSyncRun.currentAction) : null,
+          (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, t("{n} tool step(s)", { n: activeSyncRun.steps?.length ?? 0 }))
+        ),
+        activeSyncRun.status === "running" ? (0, import_react135.createElement)("button", {
+          type: "button",
+          className: "bt-wk-ghost bt-wk-danger",
+          onClick: handleCancelSyncRun
+        }, t("Cancel")) : null
+      ) : null,
+      !isProject && personalOw.detected ? (0, import_react135.createElement)(
+        "div",
+        { className: "bt-wk-item" },
+        (0, import_react135.createElement)(
+          "div",
+          { className: "bt-wk-item-main" },
+          (0, import_react135.createElement)("strong", null, t("Global OpenWiki found (~/.openwiki)")),
+          (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, t("{n} personal wiki page(s)", { n: personalOw.pageCount ?? 0 }))
+        ),
+        personalOw.hasWiki ? (0, import_react135.createElement)("button", {
+          type: "button",
+          className: "bt-wk-secondary",
+          disabled: locked,
+          onClick: handleImportPersonalOpenWiki
+        }, t("Import to personal memory")) : null
+      ) : null,
+      !isProject && personalOw.pages?.length > 0 ? (0, import_react135.createElement)(
+        "div",
+        { className: "bt-wk-doc-tabs" },
+        personalOw.pages.slice(0, 12).map((p) => (0, import_react135.createElement)("button", {
+          key: p.path,
+          type: "button",
+          className: "bt-wk-doc-btn",
+          onClick: () => handleOpenOpenWikiPage("openwiki-personal", void 0, p.path)
+        }, p.title || p.path))
+      ) : null,
+      candidates.length > 0 ? (0, import_react135.createElement)(
+        "div",
+        { className: "bt-wk-stack" },
+        (0, import_react135.createElement)("div", { className: "bt-wk-label" }, t("Detected unregistered OpenWiki folders")),
+        candidates.map((cand) => (0, import_react135.createElement)(
+          "div",
+          { key: cand.dir, className: "bt-wk-item" },
+          (0, import_react135.createElement)(
+            "div",
+            { className: "bt-wk-item-main" },
+            (0, import_react135.createElement)("strong", null, cand.name),
+            (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, `${cand.dir} · ${(cand.signals ?? []).join(", ")}`)
+          ),
+          (0, import_react135.createElement)("button", {
+            type: "button",
+            className: "bt-wk-secondary",
+            disabled: locked,
+            onClick: () => handleRegisterCandidate(cand)
+          }, t("Register & import"))
+        ))
+      ) : null,
+      isProject ? (0, import_react135.createElement)(
+        "div",
+        { className: "bt-wk-stack" },
+        (0, import_react135.createElement)(
+          "div",
+          { className: "bt-wk-toolbar" },
+          (0, import_react135.createElement)("span", { className: "bt-wk-meta" }, ow.detected ? t("{src} · {n} page(s){stale}", {
+            src: ow.source === "managed" ? t("DS Bot managed OKF") : t("Repo OpenWiki"),
+            n: ow.pageCount ?? 0,
+            stale: ow.staleCount > 0 ? ` · ${ow.staleCount} ${t("stale")}` : ""
+          }) : t("No OpenWiki yet for this project. Click Sync / Build OpenWiki to generate OKF pages.")),
+          (0, import_react135.createElement)(
+            "label",
+            { className: "bt-wk-item-top bt-wk-meta" },
+            (0, import_react135.createElement)("span", null, t("Sync back to repo openwiki/")),
+            (0, import_react135.createElement)(Switch, {
+              label: t("Sync back to repo openwiki/"),
+              disabled: locked,
+              on: ow.syncToRepo === true,
+              onChange: (next) => handleToggleSyncToRepo(wikiScope, next)
+            })
+          )
+        ),
+        ow.pages?.length > 0 ? (0, import_react135.createElement)(
+          "div",
+          { className: "bt-wk-doc-tabs" },
+          ow.pages.slice(0, 20).map((page) => (0, import_react135.createElement)("button", {
+            key: page.path,
+            type: "button",
+            className: "bt-wk-doc-btn",
+            "aria-pressed": openwikiPage?.docKey === page.path,
+            onClick: () => handleOpenOpenWikiPage("openwiki", wikiScope, page.path)
+          }, `${page.title || page.path}${page.stale ? ` (${t("stale")})` : ""}`))
+        ) : null
+      ) : null,
+      openwikiPage ? (0, import_react135.createElement)(
+        "div",
+        { className: "bt-wk-card bt-wk-ow-viewer" },
+        (0, import_react135.createElement)(
+          "div",
+          { className: "bt-wk-toolbar" },
+          (0, import_react135.createElement)(
+            "div",
+            { className: "bt-wk-item-top" },
+            (0, import_react135.createElement)("strong", null, openwikiPage.openwiki?.title || openwikiPage.docKey),
+            (0, import_react135.createElement)("span", { className: "bt-wk-pill" }, openwikiPage.openwiki?.source || openwikiPage.scope),
+            openwikiPage.openwiki?.stale ? (0, import_react135.createElement)("span", { className: "bt-wk-pill" }, t("stale")) : null
+          ),
+          (0, import_react135.createElement)("button", { type: "button", className: "bt-wk-ghost", onClick: () => setOpenwikiPage(null) }, t("Close"))
+        ),
+        openwikiPage.openwiki?.sources?.length > 0 ? (0, import_react135.createElement)(
+          "div",
+          { className: "bt-wk-meta" },
+          `${t("Sources")}: ${openwikiPage.openwiki.sources.map((s) => s.id || s.resource).filter(Boolean).join(", ")}`
+        ) : null,
+        (0, import_react135.createElement)("pre", { className: "bt-wk-ow-pre" }, openwikiPage.content)
+      ) : null
+    );
+  };
+  const renderRelatedWishesCard = () => (0, import_react135.createElement)(
+    "div",
+    { className: "bt-wk-card" },
+    (0, import_react135.createElement)(
+      "div",
+      { className: "bt-wk-toolbar" },
+      (0, import_react135.createElement)("div", { className: "bt-wk-label" }, t("Linked wish trees ({n})", { n: state.relatedWishes.length })),
+      (0, import_react135.createElement)("button", {
+        type: "button",
+        className: "bt-wk-secondary",
+        onClick: () => actions.openEnvisager?.({ mode: "project", scope: { kind: "project", projectId: wikiScope } })
+      }, t("Start wish from this project"))
+    ),
+    state.relatedWishes.length === 0 ? (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, t("No wish trees linked to this project yet.")) : (0, import_react135.createElement)(
+      "div",
+      { className: "bt-wk-stack" },
+      state.relatedWishes.slice(0, 6).map((wish) => (0, import_react135.createElement)(
+        "div",
+        { key: wish.id, className: "bt-wk-item" },
+        (0, import_react135.createElement)(
+          "div",
+          { className: "bt-wk-item-main" },
+          (0, import_react135.createElement)(
+            "div",
+            { className: "bt-wk-item-top" },
+            (0, import_react135.createElement)("strong", null, wish.title),
+            (0, import_react135.createElement)("span", { className: "bt-wk-pill" }, wish.status)
+          ),
+          (0, import_react135.createElement)("div", { className: "bt-wk-meta" }, `${wish.nodeCount ?? 0} bubbles`)
+        ),
+        (0, import_react135.createElement)("button", {
+          type: "button",
+          className: "bt-wk-ghost",
+          onClick: () => actions.openEnvisager?.(wish.id)
+        }, t("Open in Wish Tree"))
+      ))
+    )
   );
   const renderExcludedTab = () => (0, import_react135.createElement)(
     "div",
@@ -122710,6 +123432,8 @@ var WIKI_CSS = `
 .bt-wk-prop-body p{margin:0;white-space:pre-wrap}
 .bt-wk-empty{padding:28px 16px}
 .bt-wk-dialog-copy{margin:0 0 16px;font-size:13px;line-height:20px;color:var(--bt-ink-2)}
+.bt-wk-ow-viewer{background:var(--bt-main)}
+.bt-wk-ow-pre{margin:0;white-space:pre-wrap;font-family:var(--bt-mono);font-size:12px;line-height:18px;max-height:360px;overflow:auto;color:var(--bt-ink)}
 @media (max-width:720px){
   .bt-wk-grid,.bt-wk-neg-add{grid-template-columns:1fr}
   .bt-wk-top{padding:10px 14px}
@@ -122786,6 +123510,9 @@ function ProactivePane({ paneLeft, roster, actions }) {
     projects: [],
     availableModels: []
   });
+  const [runs, setRuns] = (0, import_react136.useState)([]);
+  const [expandedRun, setExpandedRun] = (0, import_react136.useState)(null);
+  const [expandedEvidence, setExpandedEvidence] = (0, import_react136.useState)({});
   const [inspectProjId, setInspectProjId] = (0, import_react136.useState)("");
   const [inspectChecks, setInspectChecks] = (0, import_react136.useState)(CHECK_OPTIONS.map((c) => c.id));
   const [outsiderProjId, setOutsiderProjId] = (0, import_react136.useState)("");
@@ -122868,6 +123595,59 @@ function ProactivePane({ paneLeft, roster, actions }) {
       setBusy("");
     }
   };
+  const refreshRuns = (0, import_react136.useCallback)(async () => {
+    try {
+      const data = await call("harness-runs", { limit: 15 });
+      if (Array.isArray(data?.runs)) {
+        setRuns(data.runs.filter((r) => r && String(r.kind ?? "").startsWith("proactive-")));
+      }
+    } catch {
+    }
+  }, []);
+  const prevRunningRef = (0, import_react136.useRef)(false);
+  (0, import_react136.useEffect)(() => {
+    void refreshRuns();
+  }, [refreshRuns]);
+  (0, import_react136.useEffect)(() => {
+    const hasRunning = runs.some((r) => r.status === "running");
+    if (prevRunningRef.current && !hasRunning) {
+      void refreshState();
+    }
+    prevRunningRef.current = hasRunning;
+    if (!hasRunning) return void 0;
+    const timer3 = setInterval(() => {
+      void refreshRuns();
+      if (expandedRun?.id && expandedRun.status === "running") {
+        call("harness-run", { runId: expandedRun.id }).then((res) => {
+          if (res?.run) setExpandedRun(res.run);
+        }).catch(() => {
+        });
+      }
+    }, 1200);
+    return () => clearInterval(timer3);
+  }, [runs, refreshRuns, refreshState, expandedRun?.id, expandedRun?.status]);
+  const handleToggleRunTrace = async (runId) => {
+    if (expandedRun?.id === runId) {
+      setExpandedRun(null);
+      return;
+    }
+    try {
+      const res = await call("harness-run", { runId });
+      if (res?.run) setExpandedRun(res.run);
+    } catch {
+    }
+  };
+  const handleCancelRun = async (runId) => {
+    try {
+      await call("harness-cancel", { runId });
+      await refreshRuns();
+      if (expandedRun?.id === runId) {
+        const res = await call("harness-run", { runId }).catch(() => null);
+        if (res?.run) setExpandedRun(res.run);
+      }
+    } catch {
+    }
+  };
   const handleInspect = async () => {
     if (!inspectProjId) {
       setError(t("Select a project first"));
@@ -122877,12 +123657,23 @@ function ProactivePane({ paneLeft, roster, actions }) {
     setNotice("");
     setBusy("inspect");
     try {
-      const res = await call("proactive-inspect", { projectId: inspectProjId, checks: inspectChecks, ...activeLang ? { language: activeLang } : {} });
-      await refreshState();
-      if (res?.quiet) setNotice(t("All quiet — nothing urgent found."));
-      else {
-        setNotice(t("Found {n} item(s) to review.", { n: res?.added?.length ?? 0 }));
+      const res = await call("proactive-inspect", {
+        projectId: inspectProjId,
+        checks: inspectChecks,
+        async: true,
+        ...activeLang ? { language: activeLang } : {}
+      });
+      if (res?.async) {
+        await refreshRuns();
+        setNotice(t("Deep inspection started in background…"));
         setTab("feed");
+      } else {
+        await refreshState();
+        if (res?.quiet) setNotice(t("All quiet — nothing urgent found."));
+        else {
+          setNotice(t("Found {n} item(s) to review.", { n: res?.added?.length ?? 0 }));
+          setTab("feed");
+        }
       }
     } catch (err) {
       setError(err?.message || t("Could not run inspection"));
@@ -122900,15 +123691,22 @@ function ProactivePane({ paneLeft, roster, actions }) {
     setNotice("");
     setBusy("outsider");
     try {
-      await call("proactive-outsider", {
+      const res = await call("proactive-outsider", {
         projectId: outsiderProjId || void 0,
         persona,
         targetHint: outsiderHint.trim(),
+        async: true,
         ...activeLang ? { language: activeLang } : {}
       });
-      await refreshState();
-      setNotice(t("Outsider review added as hypotheses to review."));
-      setTab("feed");
+      if (res?.async) {
+        await refreshRuns();
+        setNotice(t("Outsider review started in background…"));
+        setTab("feed");
+      } else {
+        await refreshState();
+        setNotice(t("Outsider review added as hypotheses to review."));
+        setTab("feed");
+      }
     } catch (err) {
       setError(err?.message || t("Could not run outsider review"));
     } finally {
@@ -122984,9 +123782,11 @@ function ProactivePane({ paneLeft, roster, actions }) {
     setNotice("");
     setBusy(`idle-run:${taskId ?? "next"}`);
     try {
-      const res = await call("proactive-idle-run", { force: true, taskId, ...activeLang ? { language: activeLang } : {} });
+      const res = await call("proactive-idle-run", { force: true, taskId, async: true, ...activeLang ? { language: activeLang } : {} });
+      await refreshRuns();
       await refreshState();
-      if (res?.ran) setNotice(t("Idle task finished — result added to Feed."));
+      if (res?.async) setNotice(t("Idle task started in background…"));
+      else if (res?.ran) setNotice(t("Idle task finished — result added to Feed."));
       else setNotice(t("Idle task skipped: {reason}", { reason: res?.reason ?? "unknown" }));
     } catch (err) {
       setError(err?.message || t("Could not run idle task"));
@@ -123045,9 +123845,70 @@ function ProactivePane({ paneLeft, roster, actions }) {
   const toggleCheck = (id) => {
     setInspectChecks((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
   };
+  const renderRunsPanel = () => {
+    if (runs.length === 0) return null;
+    const visibleRuns = runs.filter((r) => r.status === "running").length > 0 ? runs.slice(0, 6) : runs.slice(0, 3);
+    return (0, import_react136.createElement)(
+      "div",
+      { className: "bt-pr-card" },
+      (0, import_react136.createElement)(
+        "div",
+        { className: "bt-pr-toolbar" },
+        (0, import_react136.createElement)("div", { className: "bt-pr-label" }, t("Background harness runs")),
+        (0, import_react136.createElement)("button", { type: "button", className: "bt-pr-ghost", onClick: refreshRuns }, t("Refresh"))
+      ),
+      visibleRuns.map((run2) => (0, import_react136.createElement)(
+        "div",
+        { key: run2.id, className: "bt-pr-run-row" },
+        (0, import_react136.createElement)(
+          "div",
+          { className: "bt-pr-item" },
+          (0, import_react136.createElement)(
+            "div",
+            { className: "bt-pr-item-main" },
+            (0, import_react136.createElement)(
+              "div",
+              { className: "bt-pr-item-top" },
+              (0, import_react136.createElement)("strong", null, run2.title),
+              (0, import_react136.createElement)("span", { className: "bt-pr-pill" }, run2.status),
+              (0, import_react136.createElement)("span", { className: "bt-pr-meta" }, t("{n} tool step(s)", { n: run2.stepCount ?? 0 }))
+            ),
+            run2.currentAction ? (0, import_react136.createElement)("div", { className: "bt-pr-meta" }, run2.currentAction) : null,
+            run2.error ? (0, import_react136.createElement)("div", { className: "bt-pr-meta bt-pr-danger" }, run2.error) : null,
+            run2.resultSummary ? (0, import_react136.createElement)("div", { className: "bt-pr-meta" }, run2.resultSummary) : null
+          ),
+          (0, import_react136.createElement)(
+            "div",
+            { className: "bt-pr-actions" },
+            (0, import_react136.createElement)(
+              "button",
+              { type: "button", className: "bt-pr-ghost", onClick: () => handleToggleRunTrace(run2.id) },
+              expandedRun?.id === run2.id ? t("Hide trace") : t("Trace")
+            ),
+            run2.status === "running" ? (0, import_react136.createElement)("button", {
+              type: "button",
+              className: "bt-pr-ghost bt-pr-danger",
+              onClick: () => handleCancelRun(run2.id)
+            }, t("Cancel")) : null
+          )
+        ),
+        expandedRun?.id === run2.id && expandedRun.steps?.length > 0 ? (0, import_react136.createElement)(
+          "div",
+          { className: "bt-pr-trace" },
+          expandedRun.steps.map((step) => (0, import_react136.createElement)(
+            "div",
+            { key: step.index, className: "bt-pr-trace-step" },
+            (0, import_react136.createElement)("code", null, `#${step.index} ${step.tool}${step.args ? `(${step.args})` : ""} · ${step.durationMs}ms`),
+            (0, import_react136.createElement)("div", { className: "bt-pr-meta" }, step.summary)
+          ))
+        ) : null
+      ))
+    );
+  };
   const renderFeedTab = () => (0, import_react136.createElement)(
     "div",
     { className: "bt-pr-stack" },
+    renderRunsPanel(),
     (0, import_react136.createElement)(
       "div",
       { className: "bt-pr-toolbar" },
@@ -123066,13 +123927,18 @@ function ProactivePane({ paneLeft, roster, actions }) {
         wide: true,
         icon: (0, import_react136.createElement)(ProactiveIcon, { size: 16 }),
         title: item.title,
-        detail: `${item.kind}${item.projectName ? ` · ${item.projectName}` : ""}${item.hypothesis ? ` · ${t("Hypothesis")}` : ""}`,
+        detail: `${item.kind}${item.projectName ? ` · ${item.projectName}` : ""}${item.hypothesis ? ` · ${t("Hypothesis")}` : ""}${item.toolCallCount ? ` · ${t("{n} tool step(s)", { n: item.toolCallCount })}` : ""}`,
         actions: [
           item.kind !== "digest" && item.kind !== "maintenance" ? {
             label: t("Explore in Envisager"),
             variant: "primary",
             disabled: isWorking,
             onClick: () => handleActFinding(item.id, "expand")
+          } : null,
+          item.projectId ? {
+            label: t("Open Wiki"),
+            variant: "secondary",
+            onClick: () => actions.openWiki?.(item.projectId)
           } : null,
           item.kind !== "digest" && item.kind !== "maintenance" ? {
             label: t("Exclude"),
@@ -123092,7 +123958,21 @@ function ProactivePane({ paneLeft, roster, actions }) {
         "div",
         { className: "bt-pr-finding-body" },
         item.summary ? (0, import_react136.createElement)("strong", null, item.summary) : null,
-        item.details ? (0, import_react136.createElement)("pre", { className: "bt-pr-pre" }, item.details) : null
+        item.details ? (0, import_react136.createElement)("pre", { className: "bt-pr-pre" }, item.details) : null,
+        item.evidence?.length > 0 ? (0, import_react136.createElement)(
+          "div",
+          { className: "bt-pr-ev-block" },
+          (0, import_react136.createElement)("button", {
+            type: "button",
+            className: "bt-pr-ghost",
+            onClick: () => setExpandedEvidence((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+          }, expandedEvidence[item.id] ? t("Hide evidence ({n})", { n: item.evidence.length }) : t("Evidence ({n})", { n: item.evidence.length })),
+          expandedEvidence[item.id] ? (0, import_react136.createElement)(
+            "div",
+            { className: "bt-pr-checks" },
+            item.evidence.map((ev, eIdx) => (0, import_react136.createElement)("span", { key: eIdx, className: "bt-pr-pill" }, ev))
+          ) : null
+        ) : null
       )
     ))
   );
@@ -123575,6 +124455,11 @@ var PROACTIVE_CSS = `
 .bt-pr-item-main{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .bt-pr-item-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .bt-pr-empty{padding:28px 16px}
+.bt-pr-run-row{display:flex;flex-direction:column;gap:6px}
+.bt-pr-trace{display:flex;flex-direction:column;gap:6px;padding:8px 12px;border-radius:10px;background:var(--bt-main);border:1px solid var(--bt-line);max-height:220px;overflow:auto}
+.bt-pr-trace-step{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.bt-pr-trace-step code{font-family:var(--bt-mono);font-size:11px;color:var(--bt-ink)}
+.bt-pr-ev-block{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 @media (max-width:720px){
   .bt-pr-grid,.bt-pr-grid-3{grid-template-columns:1fr}
   .bt-pr-top{padding:10px 14px}
@@ -130925,16 +131810,16 @@ function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useActivity
     }, (0, import_react_dom25.createPortal)((0, import_react151.createElement)(InboxPane, { paneLeft: layout.column, modal: !ui.settings && !settings, roster, actions, useSessions, useWork, useComputer, useSessionStatus, useBotCompletions, useBrowserHolds, useBrowserTabs, useBrowserPages }), document.body)) : null,
     ui.envisager === true && !ui.newChat && ui.inbox !== true ? (0, import_react151.createElement)(OverlayBoundary, {
       name: "envisager",
-      reset: `envisager:${ui.envisagerTreeId ?? ""}`,
+      reset: `envisager:${ui.envisagerTreeId ?? ""}:${ui.envisagerPrefill?.scope?.projectId ?? ""}`,
       onDismiss: () => actions.closeEnvisager?.(),
       actions
-    }, (0, import_react_dom25.createPortal)((0, import_react151.createElement)(EnvisagerPane, { paneLeft: layout.column, roster, actions, initialTreeId: ui.envisagerTreeId ?? null }), document.body)) : null,
+    }, (0, import_react_dom25.createPortal)((0, import_react151.createElement)(EnvisagerPane, { paneLeft: layout.column, roster, actions, initialTreeId: ui.envisagerTreeId ?? null, initialPrefill: ui.envisagerPrefill ?? null }), document.body)) : null,
     ui.wiki === true && !ui.newChat && ui.inbox !== true && ui.envisager !== true ? (0, import_react151.createElement)(OverlayBoundary, {
       name: "wiki",
-      reset: "wiki",
+      reset: `wiki:${ui.wikiProjectId ?? ""}`,
       onDismiss: () => actions.closeWiki?.(),
       actions
-    }, (0, import_react_dom25.createPortal)((0, import_react151.createElement)(WikiPane, { paneLeft: layout.column, roster, actions }), document.body)) : null,
+    }, (0, import_react_dom25.createPortal)((0, import_react151.createElement)(WikiPane, { paneLeft: layout.column, roster, actions, initialProjectId: ui.wikiProjectId ?? null }), document.body)) : null,
     ui.proactive === true && !ui.newChat && ui.inbox !== true && ui.envisager !== true && ui.wiki !== true ? (0, import_react151.createElement)(OverlayBoundary, {
       name: "proactive",
       reset: "proactive",

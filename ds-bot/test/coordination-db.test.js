@@ -2180,7 +2180,8 @@ test('corrupt recovery refuses to delete or replace DB when backup fails and pre
 
   // 1c. Caller `install(rt)` propagates `coordination/corrupt_backup_failed` on `rt.coordDb`
   //     instead of silently swallowing it and running on an empty ledger.
-  if (process.platform !== 'win32') {
+  //     Root ignores 0o555, so the unwritable-directory backup failure cannot occur there.
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
     const dir = tempDir('dsb-coord-install-backup-fail-')
     const dbPath = join(dir, 'coordination.sqlite')
     writeFileSync(dbPath, 'definitely-corrupt-header-for-install-test')

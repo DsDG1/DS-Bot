@@ -553,7 +553,9 @@ export function install(rt, options = {}) {
     rt.warn?.(`ds-bot: account login environment is invalid (${parsed.error}); keeping the built-in DSH login`)
   }
   if (parsed.accounts.size === 0) {
-    rt.warn?.('ds-bot: account login is not configured; set DS_BOT_AUTH_PASSWORD or DS_BOT_AUTH_ACCOUNTS to replace the built-in DSH token login')
+    // Built-in DSH token login is the documented fallback, so say this at info
+    // level instead of recording a host warning on every unconfigured startup.
+    rt.ctx?.logger?.info?.('ds-bot: account login is not configured; set DS_BOT_AUTH_PASSWORD or DS_BOT_AUTH_ACCOUNTS to replace the built-in DSH token login')
     return
   }
 

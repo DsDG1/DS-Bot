@@ -81,6 +81,9 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     projects: [],
     availableModels: [],
   })
+  const [runs, setRuns] = useState([])
+  const [expandedRun, setExpandedRun] = useState(null)
+  const [expandedEvidence, setExpandedEvidence] = useState({})
 
   // Inspect & Outsider forms
   const [inspectProjId, setInspectProjId] = useState('')
@@ -176,18 +179,89 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     }
   }
 
+  const refreshRuns = useCallback(async () => {
+    try {
+      const data = await call('harness-runs', { limit: 15 })
+      if (Array.isArray(data?.runs)) {
+        setRuns(data.runs.filter(r => r && String(r.kind ?? '').startsWith('proactive-')))
+      }
+    } catch {
+      // ignore transient poll errors
+    }
+  }, [])
+
+  const prevRunningRef = useRef(false)
+  useEffect(() => {
+    void refreshRuns()
+  }, [refreshRuns])
+
+  useEffect(() => {
+    const hasRunning = runs.some(r => r.status === 'running')
+    if (prevRunningRef.current && !hasRunning) {
+      void refreshState()
+    }
+    prevRunningRef.current = hasRunning
+    if (!hasRunning) return undefined
+    const timer = setInterval(() => {
+      void refreshRuns()
+      if (expandedRun?.id && expandedRun.status === 'running') {
+        call('harness-run', { runId: expandedRun.id })
+          .then(res => { if (res?.run) setExpandedRun(res.run) })
+          .catch(() => {})
+      }
+    }, 1_200)
+    return () => clearInterval(timer)
+  }, [runs, refreshRuns, refreshState, expandedRun?.id, expandedRun?.status])
+
+  const handleToggleRunTrace = async (runId) => {
+    if (expandedRun?.id === runId) {
+      setExpandedRun(null)
+      return
+    }
+    try {
+      const res = await call('harness-run', { runId })
+      if (res?.run) setExpandedRun(res.run)
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleCancelRun = async (runId) => {
+    try {
+      await call('harness-cancel', { runId })
+      await refreshRuns()
+      if (expandedRun?.id === runId) {
+        const res = await call('harness-run', { runId }).catch(() => null)
+        if (res?.run) setExpandedRun(res.run)
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   const handleInspect = async () => {
     if (!inspectProjId) { setError(t('Select a project first')); return }
     setError('')
     setNotice('')
     setBusy('inspect')
     try {
-      const res = await call('proactive-inspect', { projectId: inspectProjId, checks: inspectChecks, ...(activeLang ? { language: activeLang } : {}) })
-      await refreshState()
-      if (res?.quiet) setNotice(t('All quiet — nothing urgent found.'))
-      else {
-        setNotice(t('Found {n} item(s) to review.', { n: res?.added?.length ?? 0 }))
+      const res = await call('proactive-inspect', {
+        projectId: inspectProjId,
+        checks: inspectChecks,
+        async: true,
+        ...(activeLang ? { language: activeLang } : {}),
+      })
+      if (res?.async) {
+        await refreshRuns()
+        setNotice(t('Deep inspection started in background…'))
         setTab('feed')
+      } else {
+        await refreshState()
+        if (res?.quiet) setNotice(t('All quiet — nothing urgent found.'))
+        else {
+          setNotice(t('Found {n} item(s) to review.', { n: res?.added?.length ?? 0 }))
+          setTab('feed')
+        }
       }
     } catch (err) {
       setError(err?.message || t('Could not run inspection'))
@@ -203,15 +277,22 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     setNotice('')
     setBusy('outsider')
     try {
-      await call('proactive-outsider', {
+      const res = await call('proactive-outsider', {
         projectId: outsiderProjId || undefined,
         persona,
         targetHint: outsiderHint.trim(),
+        async: true,
         ...(activeLang ? { language: activeLang } : {}),
       })
-      await refreshState()
-      setNotice(t('Outsider review added as hypotheses to review.'))
-      setTab('feed')
+      if (res?.async) {
+        await refreshRuns()
+        setNotice(t('Outsider review started in background…'))
+        setTab('feed')
+      } else {
+        await refreshState()
+        setNotice(t('Outsider review added as hypotheses to review.'))
+        setTab('feed')
+      }
     } catch (err) {
       setError(err?.message || t('Could not run outsider review'))
     } finally {
@@ -292,9 +373,11 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     setNotice('')
     setBusy(`idle-run:${taskId ?? 'next'}`)
     try {
-      const res = await call('proactive-idle-run', { force: true, taskId, ...(activeLang ? { language: activeLang } : {}) })
+      const res = await call('proactive-idle-run', { force: true, taskId, async: true, ...(activeLang ? { language: activeLang } : {}) })
+      await refreshRuns()
       await refreshState()
-      if (res?.ran) setNotice(t('Idle task finished — result added to Feed.'))
+      if (res?.async) setNotice(t('Idle task started in background…'))
+      else if (res?.ran) setNotice(t('Idle task finished — result added to Feed.'))
       else setNotice(t('Idle task skipped: {reason}', { reason: res?.reason ?? 'unknown' }))
     } catch (err) {
       setError(err?.message || t('Could not run idle task'))
@@ -362,7 +445,39 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     setInspectChecks(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]))
   }
 
+  const renderRunsPanel = () => {
+    if (runs.length === 0) return null
+    const visibleRuns = runs.filter(r => r.status === 'running').length > 0
+      ? runs.slice(0, 6)
+      : runs.slice(0, 3)
+    return h('div', { className: 'bt-pr-card' },
+      h('div', { className: 'bt-pr-toolbar' },
+        h('div', { className: 'bt-pr-label' }, t('Background harness runs')),
+        h('button', { type: 'button', className: 'bt-pr-ghost', onClick: refreshRuns }, t('Refresh'))),
+      visibleRuns.map(run => h('div', { key: run.id, className: 'bt-pr-run-row' },
+        h('div', { className: 'bt-pr-item' },
+          h('div', { className: 'bt-pr-item-main' },
+            h('div', { className: 'bt-pr-item-top' },
+              h('strong', null, run.title),
+              h('span', { className: 'bt-pr-pill' }, run.status),
+              h('span', { className: 'bt-pr-meta' }, t('{n} tool step(s)', { n: run.stepCount ?? 0 }))),
+            run.currentAction ? h('div', { className: 'bt-pr-meta' }, run.currentAction) : null,
+            run.error ? h('div', { className: 'bt-pr-meta bt-pr-danger' }, run.error) : null,
+            run.resultSummary ? h('div', { className: 'bt-pr-meta' }, run.resultSummary) : null),
+          h('div', { className: 'bt-pr-actions' },
+            h('button', { type: 'button', className: 'bt-pr-ghost', onClick: () => handleToggleRunTrace(run.id) },
+              expandedRun?.id === run.id ? t('Hide trace') : t('Trace')),
+            run.status === 'running' ? h('button', {
+              type: 'button', className: 'bt-pr-ghost bt-pr-danger', onClick: () => handleCancelRun(run.id),
+            }, t('Cancel')) : null)),
+        expandedRun?.id === run.id && expandedRun.steps?.length > 0 ? h('div', { className: 'bt-pr-trace' },
+          expandedRun.steps.map(step => h('div', { key: step.index, className: 'bt-pr-trace-step' },
+            h('code', null, `#${step.index} ${step.tool}${step.args ? `(${step.args})` : ''} · ${step.durationMs}ms`),
+            h('div', { className: 'bt-pr-meta' }, step.summary)))) : null)))
+  }
+
   const renderFeedTab = () => h('div', { className: 'bt-pr-stack' },
+    renderRunsPanel(),
     h('div', { className: 'bt-pr-toolbar' },
       h('span', { className: 'bt-pr-pill' }, t('Mode: {mode}', { mode: state.config.notificationPolicy?.mode ?? 'daily' })),
       h('div', { className: 'bt-pr-actions' },
@@ -375,13 +490,18 @@ export function ProactivePane({ paneLeft, roster, actions }) {
           wide: true,
           icon: h(ProactiveIcon, { size: 16 }),
           title: item.title,
-          detail: `${item.kind}${item.projectName ? ` · ${item.projectName}` : ''}${item.hypothesis ? ` · ${t('Hypothesis')}` : ''}`,
+          detail: `${item.kind}${item.projectName ? ` · ${item.projectName}` : ''}${item.hypothesis ? ` · ${t('Hypothesis')}` : ''}${item.toolCallCount ? ` · ${t('{n} tool step(s)', { n: item.toolCallCount })}` : ''}`,
           actions: [
             item.kind !== 'digest' && item.kind !== 'maintenance' ? {
               label: t('Explore in Envisager'),
               variant: 'primary',
               disabled: isWorking,
               onClick: () => handleActFinding(item.id, 'expand'),
+            } : null,
+            item.projectId ? {
+              label: t('Open Wiki'),
+              variant: 'secondary',
+              onClick: () => actions.openWiki?.(item.projectId),
             } : null,
             item.kind !== 'digest' && item.kind !== 'maintenance' ? {
               label: t('Exclude'),
@@ -399,7 +519,14 @@ export function ProactivePane({ paneLeft, roster, actions }) {
         },
         h('div', { className: 'bt-pr-finding-body' },
           item.summary ? h('strong', null, item.summary) : null,
-          item.details ? h('pre', { className: 'bt-pr-pre' }, item.details) : null))))
+          item.details ? h('pre', { className: 'bt-pr-pre' }, item.details) : null,
+          item.evidence?.length > 0 ? h('div', { className: 'bt-pr-ev-block' },
+            h('button', {
+              type: 'button', className: 'bt-pr-ghost',
+              onClick: () => setExpandedEvidence(prev => ({ ...prev, [item.id]: !prev[item.id] })),
+            }, expandedEvidence[item.id] ? t('Hide evidence ({n})', { n: item.evidence.length }) : t('Evidence ({n})', { n: item.evidence.length })),
+            expandedEvidence[item.id] ? h('div', { className: 'bt-pr-checks' },
+              item.evidence.map((ev, eIdx) => h('span', { key: eIdx, className: 'bt-pr-pill' }, ev))) : null) : null))))
 
   const renderInspectTab = () => h('div', { className: 'bt-pr-stack' },
     h('div', { className: 'bt-pr-card' },
@@ -706,6 +833,11 @@ export const PROACTIVE_CSS = `
 .bt-pr-item-main{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .bt-pr-item-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .bt-pr-empty{padding:28px 16px}
+.bt-pr-run-row{display:flex;flex-direction:column;gap:6px}
+.bt-pr-trace{display:flex;flex-direction:column;gap:6px;padding:8px 12px;border-radius:10px;background:var(--bt-main);border:1px solid var(--bt-line);max-height:220px;overflow:auto}
+.bt-pr-trace-step{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.bt-pr-trace-step code{font-family:var(--bt-mono);font-size:11px;color:var(--bt-ink)}
+.bt-pr-ev-block{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 @media (max-width:720px){
   .bt-pr-grid,.bt-pr-grid-3{grid-template-columns:1fr}
   .bt-pr-top{padding:10px 14px}

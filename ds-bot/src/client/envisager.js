@@ -92,12 +92,15 @@ function statusLabel(status) {
   return t('Exploring')
 }
 
-export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
+export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null, initialPrefill = null }) {
   const [tab, setTab] = useState('explore')
   const [loadingState, setLoadingState] = useState(true)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [activeRun, setActiveRun] = useState(null)
+  const [showRunTrace, setShowRunTrace] = useState(false)
+  const [deepGrow, setDeepGrow] = useState(false)
 
   const [evState, setEvState] = useState({
     config: {},
@@ -227,6 +230,66 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
     if (initialTreeId) void handleOpenTree(initialTreeId)
   }, [initialTreeId, handleOpenTree])
 
+  useEffect(() => {
+    if (!initialPrefill || typeof initialPrefill !== 'object') return
+    if (initialPrefill.mode) setMode(initialPrefill.mode)
+    if (initialPrefill.scope?.kind === 'project' && initialPrefill.scope.projectId) {
+      setScopeChoice(`project:${initialPrefill.scope.projectId}`)
+    } else if (initialPrefill.scope?.kind === 'folder' && initialPrefill.scope.folder) {
+      setScopeChoice('folder')
+      setCustomFolder(initialPrefill.scope.folder)
+    }
+    if (typeof initialPrefill.prompt === 'string') setPrompt(initialPrefill.prompt)
+    setTree(null)
+    setViewMode('tree')
+    setTab('explore')
+  }, [initialPrefill])
+
+  // Poll active async Deep-Dive Harness run when running.
+  useEffect(() => {
+    if (!activeRun?.id || activeRun.status !== 'running') return undefined
+    const timer = setInterval(async () => {
+      try {
+        const res = await call('harness-run', { runId: activeRun.id })
+        const run = res?.run
+        if (!run) return
+        setActiveRun(run)
+        if (run.status === 'running') return
+        clearInterval(timer)
+        setBusy('')
+        if (run.status === 'completed' && run.result?.tree) {
+          mergeTreeSummary(run.result.summary)
+          if (run.kind === 'envisager-synthesize') {
+            setTree(run.result.tree)
+            syncSynthDraft(run.result.synthesis ?? run.result.tree.synthesis)
+            setViewMode('synthesis')
+          } else {
+            applyOpenedTree(run.result.tree, false)
+          }
+          setActiveRun(null)
+        } else if (run.status === 'failed') {
+          setError(run.error || t('Background exploration failed'))
+        } else if (run.status === 'cancelled') {
+          setNotice(t('Exploration cancelled.'))
+          setActiveRun(null)
+        }
+      } catch {
+        // transient poll error
+      }
+    }, 1_200)
+    return () => clearInterval(timer)
+  }, [activeRun?.id, activeRun?.status, applyOpenedTree])
+
+  const handleCancelActiveRun = async () => {
+    if (!activeRun?.id) return
+    try {
+      const res = await call('harness-cancel', { runId: activeRun.id })
+      if (res?.run) setActiveRun(res.run)
+    } catch {
+      // ignore
+    }
+  }
+
   // Escape closes the overlay unless a nested dialog or input is handling it.
   useEffect(() => {
     const onKey = (event) => {
@@ -292,13 +355,24 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
       return
     }
     setBusy('start')
+    let waitAsync = false
     try {
+      const scopePayload = resolveScopePayload()
+      const useAsync = scopePayload.kind === 'project' || scopePayload.kind === 'folder'
       const res = await call('envisager-start', {
         mode,
-        scope: resolveScopePayload(),
+        scope: scopePayload,
         prompt: prompt.trim(),
         language: activeLang,
+        ...(useAsync ? { deep: true, async: true } : {}),
       })
+      if (res?.async && res?.run) {
+        waitAsync = true
+        setActiveRun(res.run)
+        setShowRunTrace(false)
+        setPrompt('')
+        return
+      }
       if (res?.tree) {
         mergeTreeSummary(res.summary)
         setTree(res.tree)
@@ -311,7 +385,7 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
     } catch (err) {
       setError(err?.message || t('Could not generate wish bubbles'))
     } finally {
-      setBusy('')
+      if (!waitAsync) setBusy('')
     }
   }
 
@@ -321,20 +395,28 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
     setNotice('')
     const key = parentKeyOf(parentIds)
     // If this exact single node already has an explored batch and no note was added, jump straight into it.
-    if (parentIds.length === 1 && userNote.trim() === '' && tree.batches?.[key]?.nodeIds?.length > 0) {
+    if (!deepGrow && parentIds.length === 1 && userNote.trim() === '' && tree.batches?.[key]?.nodeIds?.length > 0) {
       setActiveParentIds(parentIds)
       setSelectedIds([])
       setViewMode('tree')
       return
     }
     setBusy('grow')
+    let waitAsync = false
     try {
       const res = await call('envisager-grow', {
         treeId: tree.id,
         parentIds,
         userNote: userNote.trim(),
         language: activeLang,
+        ...(deepGrow ? { deep: true, async: true } : {}),
       })
+      if (res?.async && res?.run) {
+        waitAsync = true
+        setActiveRun(res.run)
+        setShowRunTrace(false)
+        return
+      }
       if (res?.tree) {
         setTree(res.tree)
         mergeTreeSummary(res.summary)
@@ -346,9 +428,9 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
     } catch (err) {
       setError(err?.message || t('Could not grow the next branch'))
     } finally {
-      setBusy('')
+      if (!waitAsync) setBusy('')
     }
-  }, [tree, userNote, activeLang])
+  }, [tree, userNote, activeLang, deepGrow])
 
   const handleReroll = async () => {
     if (!tree) return
@@ -470,13 +552,22 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
     setError('')
     setNotice('')
     setBusy('synth')
+    let waitAsync = false
     try {
+      const useAsync = Boolean(tree.scope?.projectId || tree.scope?.workDir)
       const res = await call('envisager-synthesize', {
         treeId: tree.id,
         nodeId: targetId,
         userNote: userNote.trim(),
         language: activeLang,
+        ...(useAsync ? { deep: true, async: true } : {}),
       })
+      if (res?.async && res?.run) {
+        waitAsync = true
+        setActiveRun(res.run)
+        setShowRunTrace(false)
+        return
+      }
       if (res?.tree) {
         setTree(res.tree)
         mergeTreeSummary(res.summary)
@@ -485,6 +576,29 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
       }
     } catch (err) {
       setError(err?.message || t('Could not synthesize this wish'))
+    } finally {
+      if (!waitAsync) setBusy('')
+    }
+  }
+
+  const handlePromoteToWiki = async (nodeId) => {
+    if (!tree) return
+    setError('')
+    setNotice('')
+    setBusy(nodeId ? `wiki:${nodeId}` : 'wiki-synth')
+    try {
+      const res = await call('envisager-promote-wiki', {
+        treeId: tree.id,
+        ...(nodeId ? { nodeId } : {}),
+        docKey: 'decisions',
+      })
+      if (res?.tree) {
+        setTree(res.tree)
+        mergeTreeSummary(res.summary)
+      }
+      setNotice(t('Sent to Living Wiki proposals.'))
+    } catch (err) {
+      setError(err?.message || t('Could not send to Wiki'))
     } finally {
       setBusy('')
     }
@@ -681,7 +795,39 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
     setSelectedIds(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]))
   }
 
+  const selectedProjectMeta = useMemo(() => {
+    if (!scopeChoice.startsWith('project:')) return null
+    const pid = scopeChoice.slice(8)
+    return (evState.scopes.projects ?? []).find(p => p.id === pid) ?? null
+  }, [scopeChoice, evState.scopes.projects])
+
+  const renderRunCard = () => {
+    if (!activeRun) return null
+    const steps = Array.isArray(activeRun.steps) ? activeRun.steps : []
+    return h('div', { className: 'bt-ev-card bt-ev-run-card' },
+      h('div', { className: 'bt-ev-nav' },
+        h('div', { className: 'bt-ev-bubble-title-row' },
+          h('strong', null, activeRun.title),
+          h('span', { className: 'bt-ev-pill', 'data-status': activeRun.status === 'completed' ? 'implemented' : 'synthesized' }, activeRun.status),
+          h('span', { className: 'bt-ev-recent-meta' }, t('{n} tool step(s)', { n: steps.length }))),
+        h('div', { className: 'bt-ev-nav-right' },
+          steps.length > 0 ? h('button', {
+            type: 'button', className: 'bt-ev-ghost', onClick: () => setShowRunTrace(prev => !prev),
+          }, showRunTrace ? t('Hide trace') : t('Show trace')) : null,
+          activeRun.status === 'running' ? h('button', {
+            type: 'button', className: 'bt-ev-danger-btn', onClick: handleCancelActiveRun,
+          }, t('Cancel')) : h('button', {
+            type: 'button', className: 'bt-ev-ghost', onClick: () => setActiveRun(null),
+          }, t('Dismiss')))),
+      activeRun.currentAction ? h('div', { className: 'bt-ev-recent-meta' }, activeRun.currentAction) : null,
+      showRunTrace && steps.length > 0 ? h('div', { className: 'bt-ev-trace' },
+        steps.map(step => h('div', { key: step.index, className: 'bt-ev-trace-row' },
+          h('code', null, `#${step.index} ${step.tool}${step.args ? `(${step.args})` : ''}`),
+          h('span', { className: 'bt-ev-recent-meta' }, step.summary)))) : null)
+  }
+
   const renderStartView = () => h('div', { className: 'bt-ev-start' },
+    renderRunCard(),
     h('div', { className: 'bt-ev-hero' },
       h('h2', null, t('What should we explore today?')),
       h('p', null, t('Pick a direction and click through five plain-language bubbles — no prompt required.'))),
@@ -695,6 +841,17 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
           label: t('Context'),
           className: 'bt-ev-select',
         }),
+        selectedProjectMeta ? h('div', { className: 'bt-ev-kb-bar' },
+          h('span', { className: 'bt-ev-pill' }, selectedProjectMeta.wikiSummary?.hasOpenWiki
+            ? t('OpenWiki · {n} page(s)', { n: selectedProjectMeta.wikiSummary.openwikiPageCount ?? 0 })
+            : t('Living Wiki linked')),
+          selectedProjectMeta.wikiSummary?.staleCount > 0
+            ? h('span', { className: 'bt-ev-pill', 'data-status': 'excluded' }, t('{n} stale', { n: selectedProjectMeta.wikiSummary.staleCount }))
+            : null,
+          h('button', {
+            type: 'button', className: 'bt-ev-link-btn',
+            onClick: () => actions.openWiki?.(selectedProjectMeta.id),
+          }, t('Open Wiki'))) : null,
         scopeChoice === 'folder' ? h('input', {
           type: 'text',
           className: 'bt-ev-input',
@@ -760,6 +917,7 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
       ? activeParentIds.map(id => tree.nodes?.[id]?.title).filter(Boolean).join(' + ')
       : ''
     return h('div', { className: 'bt-ev-stage' },
+      renderRunCard(),
       h('div', { className: 'bt-ev-nav' },
         h('div', { className: 'bt-ev-crumbs' },
           h('button', {
@@ -786,6 +944,11 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
             }, node.title))),
           mergedParents ? h('span', { className: 'bt-ev-merged-tag' }, t('Merged: {titles}', { titles: mergedParents })) : null),
         h('div', { className: 'bt-ev-nav-right' },
+          tree.scope?.projectId ? h('button', {
+            type: 'button',
+            className: 'bt-ev-ghost',
+            onClick: () => actions.openWiki?.(tree.scope.projectId),
+          }, t('Open Wiki')) : null,
           h('span', { className: 'bt-ev-depth' }, t('Layer {n}', { n: parentDepth + 1 })),
           h('button', {
             type: 'button',
@@ -830,7 +993,9 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
                 node.ready ? h('span', { className: 'bt-ev-pill', 'data-status': 'synthesized' }, t('Ready')) : null,
                 hasChildren ? h('span', { className: 'bt-ev-pill' }, t('Has branch')) : null,
                 isExcluded ? h('span', { className: 'bt-ev-pill', 'data-status': 'excluded' }, t('Excluded')) : null),
-              node.summary ? h('p', null, node.summary) : null)),
+              node.summary ? h('p', null, node.summary) : null,
+              node.evidence?.length > 0 ? h('div', { className: 'bt-ev-saved-chips' },
+                node.evidence.slice(0, 3).map((ev, eIdx) => h('span', { key: eIdx, className: 'bt-ev-chip' }, ev))) : null)),
             h('div', { className: 'bt-ev-bubble-tools' },
               !isExcluded ? h('label', { className: 'bt-ev-check', title: t('Select to merge') },
                 h('input', {
@@ -847,6 +1012,13 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
                 disabled: isWorking,
                 onClick: () => handleToggleSave(node.id),
               }, node.saved ? '★' : '☆'),
+              node.saved && tree.scope?.projectId ? h('button', {
+                type: 'button',
+                className: 'bt-ev-icon-btn',
+                title: t('Send to Living Wiki proposal'),
+                disabled: isWorking,
+                onClick: () => handlePromoteToWiki(node.id),
+              }, '↗') : null,
               !isExcluded ? h('button', {
                 type: 'button',
                 className: 'bt-ev-icon-btn',
@@ -898,6 +1070,14 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
           onChange: event => setUserNote(event.target.value),
         }),
         h('div', { className: 'bt-ev-bar-actions' },
+          (tree.scope?.projectId || tree.scope?.workDir) ? h('label', { className: 'bt-ev-deep-toggle' },
+            h('input', {
+              type: 'checkbox',
+              checked: deepGrow,
+              disabled: isWorking,
+              onChange: event => setDeepGrow(event.target.checked),
+            }),
+            h('span', null, t('Deep tools'))) : null,
           h('button', {
             type: 'button',
             className: 'bt-ev-ghost',
@@ -943,13 +1123,19 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
           disabled: isWorking,
           onClick: handleSaveSynthesis,
         },
+        tree?.scope?.projectId ? {
+          label: busy === 'wiki-synth' ? t('Sending…') : t('Send to Wiki'),
+          variant: 'secondary',
+          disabled: isWorking,
+          onClick: () => handlePromoteToWiki(undefined),
+        } : null,
         {
           label: t('Back to tree'),
           variant: 'quiet',
           disabled: isWorking,
           onClick: () => setViewMode('tree'),
         },
-      ],
+      ].filter(Boolean),
     },
     h('div', { className: 'bt-ev-synth-form' },
       h('div', { className: 'bt-ev-field' },
@@ -1242,6 +1428,12 @@ export const ENVISAGER_CSS = `
 .bt-ev-empty{padding:28px 16px}
 .bt-ev-dialog-copy{margin:0 0 16px;font-size:13px;line-height:20px;color:var(--bt-ink-2)}
 .bt-ev-dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+.bt-ev-kb-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px}
+.bt-ev-deep-toggle{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--bt-ink-2);cursor:pointer;white-space:nowrap}
+.bt-ev-run-card{border-color:color-mix(in srgb,var(--bt-accent) 45%,var(--bt-line))}
+.bt-ev-trace{display:flex;flex-direction:column;gap:4px;max-height:200px;overflow:auto;padding-top:6px;border-top:1px solid var(--bt-line)}
+.bt-ev-trace-row{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.bt-ev-trace-row code{font-family:var(--bt-mono);font-size:11px;color:var(--bt-ink)}
 @media (max-width:720px){
   .bt-ev-excl-add{grid-template-columns:1fr}
   .bt-ev-top{padding:10px 14px}

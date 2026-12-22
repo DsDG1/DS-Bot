@@ -7,11 +7,12 @@
 //   4. Archive the project room so the active sidebar stays clean
 //   5. Persist a structured wrap-up report under <home>/ephemeral/
 import { randomUUID } from 'node:crypto'
-import { appendFile, mkdir } from 'node:fs/promises'
+import { appendFile, mkdir, readdir, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { stableCacheKey } from './cache-key.js'
 import { cleanupWorktree, createWorktree } from './ephemeral-worktree.js'
 import { isLocalAgentRoute } from './local-agents/engines.js'
+import { localRetentionPolicy } from './local-retention.js'
 import {
   clipText as clip,
   createWriteQueue,
@@ -428,11 +429,61 @@ export function install(rt) {
     return { reports: filtered.slice(0, limit) }
   }
 
+  async function ephemeralSweepReports({ now = Date.now(), maxAgeMs } = {}) {
+    const ageMs = Number.isFinite(maxAgeMs) ? maxAgeMs : localRetentionPolicy(rt.config).ephemeralReportMs
+    if (!(ageMs > 0)) return { skipped: true, removed: [], kept: 0 }
+    return serialized(async () => {
+      const index = await readJson(indexPath, { reports: [] })
+      const list = Array.isArray(index.reports) ? index.reports : []
+      const kept = []
+      const removed = []
+      const removedSet = new Set()
+      const keptIds = new Set()
+      const dropReport = async (id) => {
+        if (!id) return
+        await unlink(join(reportsDir, `${id}.json`)).catch(() => {})
+        if (!removedSet.has(id)) {
+          removedSet.add(id)
+          removed.push(id)
+        }
+      }
+      for (const entry of list) {
+        const id = typeof entry?.id === 'string' ? entry.id : ''
+        const at = Number.isFinite(entry?.at) ? entry.at : 0
+        if (!id || (at > 0 && now - at >= ageMs) || kept.length >= MAX_REPORTS) {
+          await dropReport(id)
+          continue
+        }
+        kept.push(entry)
+        keptIds.add(id)
+      }
+      let dirEntries = []
+      try {
+        dirEntries = await readdir(reportsDir, { withFileTypes: true })
+      } catch {
+        dirEntries = []
+      }
+      for (const dirent of dirEntries) {
+        if (!dirent.isFile() || !/^wrap-[a-z0-9-]+\.json$/i.test(dirent.name)) continue
+        const id = dirent.name.slice(0, -'.json'.length)
+        if (keptIds.has(id)) continue
+        const info = await stat(join(reportsDir, dirent.name)).catch(() => undefined)
+        if (info && now - info.mtimeMs < ageMs) continue
+        await dropReport(id)
+      }
+      if (removed.length > 0 || kept.length !== list.length) {
+        await writeJsonAtomic(indexPath, reportsDir, { reports: kept })
+      }
+      return { removed, kept: kept.length }
+    })
+  }
+
   Object.assign(rt, {
     createEphemeralWorktree: options => createWorktree({ home: rt.home, ...options }),
     cleanupEphemeralWorktree: cleanupWorktree,
     wrapUpRoom,
     ephemeralReports,
+    ephemeralSweepReports,
     onGoalCompleted,
   })
 }

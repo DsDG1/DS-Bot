@@ -243,13 +243,13 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
       onDismiss: () => actions.closeInbox?.(), actions,
     }, createPortal(h(InboxPane, { paneLeft: layout.column, modal: !ui.settings && !settings, roster, actions, useSessions, useWork, useComputer, useSessionStatus, useBotCompletions, useBrowserHolds, useBrowserTabs, useBrowserPages }), document.body)) : null,
     ui.envisager === true && !ui.newChat && ui.inbox !== true ? h(OverlayBoundary, {
-      name: 'envisager', reset: `envisager:${ui.envisagerTreeId ?? ''}`,
+      name: 'envisager', reset: `envisager:${ui.envisagerTreeId ?? ''}:${ui.envisagerPrefill?.scope?.projectId ?? ''}`,
       onDismiss: () => actions.closeEnvisager?.(), actions,
-    }, createPortal(h(EnvisagerPane, { paneLeft: layout.column, roster, actions, initialTreeId: ui.envisagerTreeId ?? null }), document.body)) : null,
+    }, createPortal(h(EnvisagerPane, { paneLeft: layout.column, roster, actions, initialTreeId: ui.envisagerTreeId ?? null, initialPrefill: ui.envisagerPrefill ?? null }), document.body)) : null,
     ui.wiki === true && !ui.newChat && ui.inbox !== true && ui.envisager !== true ? h(OverlayBoundary, {
-      name: 'wiki', reset: 'wiki',
+      name: 'wiki', reset: `wiki:${ui.wikiProjectId ?? ''}`,
       onDismiss: () => actions.closeWiki?.(), actions,
-    }, createPortal(h(WikiPane, { paneLeft: layout.column, roster, actions }), document.body)) : null,
+    }, createPortal(h(WikiPane, { paneLeft: layout.column, roster, actions, initialProjectId: ui.wikiProjectId ?? null }), document.body)) : null,
     ui.proactive === true && !ui.newChat && ui.inbox !== true && ui.envisager !== true && ui.wiki !== true ? h(OverlayBoundary, {
       name: 'proactive', reset: 'proactive',
       onDismiss: () => actions.closeProactive?.(), actions,

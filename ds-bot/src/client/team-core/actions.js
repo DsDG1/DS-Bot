@@ -135,15 +135,22 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
   }
   return {
     // The pane starts at the rail's edge, so a floating drawer would stick out from under it.
-    openNewChat: (mode, sectionId = null) => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), newChat: mode, newChatSection: sectionId ?? null, inbox: false, inboxTarget: null, envisager: false, envisagerTreeId: null, wiki: false, proactive: false, menu: null, palette: null, leftDrawer: false })) },
+    openNewChat: (mode, sectionId = null) => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), newChat: mode, newChatSection: sectionId ?? null, inbox: false, inboxTarget: null, envisager: false, envisagerTreeId: null, envisagerPrefill: null, wiki: false, wikiProjectId: null, proactive: false, menu: null, palette: null, leftDrawer: false })) },
     // The inbox page sits over the conversation column like New chat (inbox.js).
-    openInbox: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), inbox: true, inboxTarget: null, envisager: false, envisagerTreeId: null, wiki: false, proactive: false, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
+    openInbox: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), inbox: true, inboxTarget: null, envisager: false, envisagerTreeId: null, envisagerPrefill: null, wiki: false, wikiProjectId: null, proactive: false, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
     closeInbox: () => { ui.set(state => (state.inbox ? { ...state, inbox: false, inboxTarget: null } : state)) },
-    openEnvisager: (treeId = null) => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), envisager: true, envisagerTreeId: typeof treeId === 'string' && treeId ? treeId : null, wiki: false, proactive: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
-    closeEnvisager: () => { ui.set(state => (state.envisager ? { ...state, envisager: false, envisagerTreeId: null } : state)) },
-    openWiki: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), wiki: true, envisager: false, envisagerTreeId: null, proactive: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
-    closeWiki: () => { ui.set(state => (state.wiki ? { ...state, wiki: false } : state)) },
-    openProactive: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), proactive: true, wiki: false, envisager: false, envisagerTreeId: null, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
+    openEnvisager: (target = null) => {
+      const isObj = target !== null && typeof target === 'object'
+      const treeId = typeof target === 'string' && target
+        ? target
+        : (isObj && typeof target.treeId === 'string' && target.treeId ? target.treeId : null)
+      const prefill = isObj && !treeId ? target : null
+      ui.set(state => ({ ...state, ...clearShortcutsPatch(state), envisager: true, envisagerTreeId: treeId, envisagerPrefill: prefill, wiki: false, wikiProjectId: null, proactive: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }))
+    },
+    closeEnvisager: () => { ui.set(state => (state.envisager ? { ...state, envisager: false, envisagerTreeId: null, envisagerPrefill: null } : state)) },
+    openWiki: (projectId = null) => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), wiki: true, wikiProjectId: typeof projectId === 'string' && projectId ? projectId : null, envisager: false, envisagerTreeId: null, envisagerPrefill: null, proactive: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
+    closeWiki: () => { ui.set(state => (state.wiki ? { ...state, wiki: false, wikiProjectId: null } : state)) },
+    openProactive: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), proactive: true, wiki: false, wikiProjectId: null, envisager: false, envisagerTreeId: null, envisagerPrefill: null, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
     closeProactive: () => { ui.set(state => (state.proactive ? { ...state, proactive: false } : state)) },
     setChatCovered: covered => ui.set(state => (Boolean(state.chatCovered) === Boolean(covered) ? state : { ...state, chatCovered: Boolean(covered) })),
     finishMessageJump: (jump) => { if (jump) ui.set(state => (state.messageJump === jump ? { ...state, messageJump: null } : state)) },
@@ -376,7 +383,9 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
           inbox: false,
           envisager: false,
           envisagerTreeId: null,
+          envisagerPrefill: null,
           wiki: false,
+          wikiProjectId: null,
           proactive: false,
           groupActivity: null,
           details: keepPanel ? state.details : null,
@@ -1096,6 +1105,7 @@ export function createBrowserController({
           inbox: false,
           envisager: false,
           wiki: false,
+          wikiProjectId: null,
           proactive: false,
           details: currentTarget.detailsId,
           view: 'browser',
@@ -1326,7 +1336,9 @@ export function createBrowserController({
       ...state,
       inbox: false,
       envisager: false,
+      envisagerPrefill: null,
       wiki: false,
+      wikiProjectId: null,
       proactive: false,
       details: target.detailsId,
       view: 'browser',

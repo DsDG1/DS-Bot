@@ -1148,6 +1148,13 @@ export function install(rt) {
         if (cleaned) bot.ephemeral = cleaned
       }
     }
+    if (patch.assignedProjects !== undefined) {
+      const cleaned = Array.isArray(patch.assignedProjects)
+        ? [...new Set(patch.assignedProjects.filter(v => typeof v === 'string' && v.trim() !== '').map(v => v.trim()))]
+        : []
+      if (cleaned.length === 0 || bot.private === true) delete bot.assignedProjects
+      else bot.assignedProjects = cleaned
+    }
     if (patch.autoRecycle !== undefined) bot.autoRecycle = patch.autoRecycle
     if (patch.persistent === true) {
       state.persistentBotId = id
@@ -1881,6 +1888,13 @@ export function install(rt) {
       if (extraDirs.length === 0) delete room.extraDirs
       else room.extraDirs = extraDirs
       changes.push(extraDirs.length > 0 ? `every member also works in ${extraDirs.join(', ')} here` : 'removed the extra folders')
+    }
+    if (patch.assignedProjects !== undefined) {
+      const cleaned = Array.isArray(patch.assignedProjects)
+        ? [...new Set(patch.assignedProjects.filter(v => typeof v === 'string' && v.trim() !== '').map(v => v.trim()))]
+        : []
+      if (cleaned.length === 0) delete room.assignedProjects
+      else room.assignedProjects = cleaned
     }
     const before = room.name
     if (name !== undefined) {

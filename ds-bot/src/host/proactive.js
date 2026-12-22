@@ -6,8 +6,10 @@ import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { stableCacheKey } from './cache-key.js'
+import { createProjectHarnessTools, runDeepHarness } from './deep-harness.js'
 import { collectProjectContext, persistentMainBotId, resolveScope } from './envisager-context.js'
 import { isLocalAgentRoute } from './local-agents/engines.js'
+import { localRetentionPolicy } from './local-retention.js'
 import {
   clipText as clip,
   createWriteQueue,
@@ -76,6 +78,7 @@ export function proactiveRoutes(rt) {
           projectId: String(body.projectId ?? ''),
           checks: Array.isArray(body.checks) ? body.checks.map(String) : undefined,
           language: typeof body.language === 'string' ? body.language : undefined,
+          async: body.async === true,
         })
       },
     },
@@ -88,6 +91,7 @@ export function proactiveRoutes(rt) {
           persona: typeof body.persona === 'string' ? body.persona : 'first-time-user',
           targetHint: typeof body.targetHint === 'string' ? body.targetHint : undefined,
           language: typeof body.language === 'string' ? body.language : undefined,
+          async: body.async === true,
         })
       },
     },
@@ -150,6 +154,7 @@ export function proactiveRoutes(rt) {
           force: body.force === true,
           taskId: typeof body.taskId === 'string' && body.taskId ? body.taskId : undefined,
           language: typeof body.language === 'string' ? body.language : undefined,
+          async: body.async === true,
         })
       },
     },
@@ -275,6 +280,33 @@ export function install(rt) {
     return { raw, modelRef }
   }
 
+  async function callAuxHarness(role, system, user, cacheTag, { tools = [], maxSteps = 8, signal, runCtx } = {}) {
+    const modelRef = await resolveAuxModelRef(role)
+    if (!modelRef) throw badRequest('No available non-CLI model configured', 'bot/no-model')
+    const route = splitRef(modelRef)
+    if (tools.length === 0) {
+      const { raw } = await callAuxText(role, system, user, cacheTag)
+      return { raw, modelRef, toolCallCount: 0, evidence: [] }
+    }
+    const res = await runDeepHarness(rt, {
+      route,
+      system,
+      user,
+      tools,
+      maxSteps,
+      maxTokens: DEFAULT_MAX_TOKENS,
+      cacheTag,
+      signal,
+      runCtx,
+    })
+    return {
+      raw: res.text,
+      modelRef,
+      toolCallCount: res.toolCallCount,
+      evidence: res.evidence,
+    }
+  }
+
   async function todayTokensUsed() {
     try {
       if (typeof rt.usageDayRows !== 'function') return 0
@@ -373,7 +405,7 @@ export function install(rt) {
     return { config: updated }
   }
 
-  async function proactiveRunInspection({ projectId, checks, language } = {}) {
+  async function proactiveRunInspection({ projectId, checks, language, async: runAsync = false } = {}) {
     const proj = rt.projectGet?.(projectId)
     if (!proj) throw notFound('Select a registered project first')
     const safeChecks = Array.isArray(checks) && checks.length > 0
@@ -382,109 +414,193 @@ export function install(rt) {
     if (safeChecks.length === 0) throw badRequest('Choose at least one valid inspection check')
     if (inspectionsInFlight.has(proj.id)) throw badRequest('A project inspection is already running')
     inspectionsInFlight.add(proj.id)
-    try {
-      const exclusions = typeof rt.wikiNegativeList === 'function' ? await rt.wikiNegativeList() : []
-      const scope = resolveScope(rt, { kind: 'project', projectId: proj.id })
-      const context = await collectProjectContext(rt, scope, exclusions)
 
-      const system = [
-        'You are a quiet-first proactive project inspector.',
-        'Only report REAL, high-signal issues or genuinely valuable opportunities discovered from the provided context.',
-        'Most projects are fine most of the time: prefer {"hasFindings":false} over noise or nitpicks.',
-        'Output ONE raw JSON object only:',
-        '{"hasFindings":false}',
-        'OR:',
-        '{"hasFindings":true,"findings":[{"kind":"inspection"|"opportunity","severity":"info"|"warn"|"critical","title":"...","summary":"...","details":"..."}]}',
-        ...(language ? [`Write text fields in ${language}.`] : []),
-      ].join('\n')
-      const user = `Project: ${proj.name}\nChecks: ${safeChecks.join(', ')}\n\nContext:\n${context}`
-      const { raw, modelRef } = await callAuxText('inspector', system, user, `inspect:${proj.id}`)
-      const parsed = parseJsonObject(raw) ?? parseJsonObject(stripReasoning(raw))
-
-      await serialized(async () => {
-        const cfg = getConfigSync()
-        const existing = cfg.inspectionsByProject[proj.id] ?? { enabled: false, checks: safeChecks, intervalHours: 24 }
-        await saveConfig({
-          ...cfg,
-          inspectionsByProject: {
-            ...cfg.inspectionsByProject,
-            [proj.id]: { ...existing, checks: safeChecks, lastRunAt: Date.now() },
-          },
-        })
-      })
-
-      if (!parsed || parsed.hasFindings !== true || !Array.isArray(parsed.findings) || parsed.findings.length === 0) {
-        return { quiet: true, added: [], modelRef }
-      }
-
-      const now = Date.now()
-      const added = parsed.findings
-        .filter(item => item && typeof item === 'object' && clip(item.title, 100))
-        .slice(0, 5)
-        .map(item => ({
-          id: makeId('find'),
+    const executeInspect = async (runCtx) => {
+      try {
+        const exclusions = typeof rt.wikiNegativeList === 'function' ? await rt.wikiNegativeList() : []
+        const scope = resolveScope(rt, { kind: 'project', projectId: proj.id })
+        const context = await collectProjectContext(rt, scope, exclusions)
+        const tools = createProjectHarnessTools(rt, {
           projectId: proj.id,
-          projectName: proj.name,
-          kind: item.kind === 'opportunity' ? 'opportunity' : 'inspection',
-          severity: item.severity === 'critical' || item.severity === 'warn' ? item.severity : 'info',
-          title: clip(item.title, 100),
-          summary: clip(item.summary ?? '', 260),
-          details: clip(item.details ?? '', 1_200),
-          status: 'open',
-          createdAt: now,
-        }))
-      if (added.length === 0) return { quiet: true, added: [], modelRef }
-      await pushFindings(added)
-      return { quiet: false, added, modelRef }
-    } finally {
-      inspectionsInFlight.delete(proj.id)
+          workDir: proj.rootDir,
+          profile: proj.riskPolicy === 'strict' ? 'project-readonly' : 'project-verify',
+          allowPropose: true,
+        })
+
+        const system = [
+          'You are a quiet-first proactive project inspector with real inspection tools.',
+          'Before reporting anything, use the provided tools to verify actual source files, git diffs/hotspots, package scripts, tests, Living Wiki, and OpenWiki pages.',
+          'If you discover verified doc/OpenWiki drift, you may submit a concise reviewable update via wiki_propose.',
+          'Only report REAL, high-signal issues or genuinely valuable opportunities backed by tool evidence.',
+          'Most projects are fine most of the time: prefer {"hasFindings":false} over noise or nitpicks.',
+          'Output ONE raw JSON object only:',
+          '{"hasFindings":false}',
+          'OR:',
+          '{"hasFindings":true,"findings":[{"kind":"inspection"|"opportunity","severity":"info"|"warn"|"critical","title":"...","summary":"...","details":"...","evidence":["file:line or wiki ref"]}]}',
+          ...(language ? [`Write text fields in ${language}.`] : []),
+        ].join('\n')
+        const user = `Project: ${proj.name}\nChecks: ${safeChecks.join(', ')}\n\nContext:\n${context}`
+        const { raw, modelRef, toolCallCount, evidence: traceEvidence } = await callAuxHarness(
+          'inspector',
+          system,
+          user,
+          `inspect:${proj.id}`,
+          { tools, maxSteps: 8, signal: runCtx?.signal, runCtx },
+        )
+        const parsed = parseJsonObject(raw) ?? parseJsonObject(stripReasoning(raw))
+
+        await serialized(async () => {
+          const cfg = getConfigSync()
+          const existing = cfg.inspectionsByProject[proj.id] ?? { enabled: false, checks: safeChecks, intervalHours: 24 }
+          await saveConfig({
+            ...cfg,
+            inspectionsByProject: {
+              ...cfg.inspectionsByProject,
+              [proj.id]: { ...existing, checks: safeChecks, lastRunAt: Date.now() },
+            },
+          })
+        })
+
+        if (!parsed || parsed.hasFindings !== true || !Array.isArray(parsed.findings) || parsed.findings.length === 0) {
+          return { quiet: true, added: [], modelRef, toolCallCount, summary: 'All quiet — no urgent findings.' }
+        }
+
+        const now = Date.now()
+        const added = parsed.findings
+          .filter(item => item && typeof item === 'object' && clip(item.title, 100))
+          .slice(0, 5)
+          .map(item => {
+            const itemEvidence = Array.isArray(item.evidence)
+              ? item.evidence.map(e => clip(e, 160)).filter(Boolean).slice(0, 10)
+              : []
+            const mergedEvidence = itemEvidence.length > 0 ? itemEvidence : traceEvidence.slice(0, 6)
+            return {
+              id: makeId('find'),
+              projectId: proj.id,
+              projectName: proj.name,
+              kind: item.kind === 'opportunity' ? 'opportunity' : 'inspection',
+              severity: item.severity === 'critical' || item.severity === 'warn' ? item.severity : 'info',
+              title: clip(item.title, 100),
+              summary: clip(item.summary ?? '', 260),
+              details: clip(item.details ?? '', 1_200),
+              ...(runCtx?.runId ? { runId: runCtx.runId } : {}),
+              ...(toolCallCount > 0 ? { toolCallCount } : {}),
+              ...(mergedEvidence.length > 0 ? { evidence: mergedEvidence } : {}),
+              status: 'open',
+              createdAt: now,
+            }
+          })
+        if (added.length === 0) return { quiet: true, added: [], modelRef, toolCallCount, summary: 'All quiet.' }
+        await pushFindings(added)
+        return {
+          quiet: false,
+          added,
+          modelRef,
+          toolCallCount,
+          summary: `Found ${added.length} item(s) to review.`,
+        }
+      } finally {
+        inspectionsInFlight.delete(proj.id)
+      }
     }
+
+    if (runAsync && typeof rt.harnessStartAsync === 'function') {
+      try {
+        const started = await rt.harnessStartAsync({
+          kind: 'proactive-inspect',
+          title: `Inspect: ${proj.name}`,
+          projectId: proj.id,
+          scopeKey: `project:${proj.id}`,
+          meta: { checks: safeChecks },
+          execute: executeInspect,
+        })
+        return { async: true, runId: started.runId, run: started.run }
+      } catch (err) {
+        inspectionsInFlight.delete(proj.id)
+        throw err
+      }
+    }
+    return executeInspect(undefined)
   }
 
-  async function proactiveRunOutsider({ projectId, persona = 'first-time-user', targetHint = '', language } = {}) {
+  async function proactiveRunOutsider({ projectId, persona = 'first-time-user', targetHint = '', language, async: runAsync = false } = {}) {
     const proj = projectId ? rt.projectGet?.(projectId) : undefined
-    // Deliberate ZERO-HISTORY isolation: do NOT load Living Wiki, memory, decisions, or git log.
-    let readmeSurface = ''
-    if (proj?.rootDir) {
-      const rawReadme = await readTextPrefix(join(proj.rootDir, 'README.md'), 1_200 * 4 + 16)
-      if (rawReadme.trim()) readmeSurface = clip(rawReadme, 1_200)
-    }
     const personaValue = typeof persona === 'string' && persona.trim() !== '' ? persona.trim() : 'first-time-user'
     const personaDesc = PERSONA_PROMPTS[personaValue] ?? clip(personaValue, 300)
     const hint = clip(targetHint, 400)
-    const system = [
-      'You are an outsider reviewer with ZERO knowledge of this project\'s history or internal decisions.',
-      `Adopt this persona: ${personaDesc}`,
-      'Identify the top moments of confusion or friction a real person like you might hit.',
-      'Frame findings honestly as hypotheses to validate with real users.',
-      'Output ONE raw JSON object only:',
-      '{"title":"...","summary":"...","details":"bulleted list of potential confusion points"}',
-      ...(language ? [`Write text fields in ${language}.`] : []),
-    ].join('\n')
 
-    const parts = []
-    if (proj) parts.push(`Product name: ${proj.name}`)
-    if (hint) parts.push(`What I am trying to do: ${hint}`)
-    if (readmeSurface) parts.push(`Public README excerpt:\n${readmeSurface}`)
-    if (parts.length === 0) throw badRequest('Select a project or describe what the outsider should try')
+    const executeOutsider = async (runCtx) => {
+      // Deliberate ZERO-HISTORY isolation: do NOT load Living Wiki, memory, decisions, or git log.
+      let readmeSurface = ''
+      if (proj?.rootDir) {
+        const rawReadme = await readTextPrefix(join(proj.rootDir, 'README.md'), 1_200 * 4 + 16)
+        if (rawReadme.trim()) readmeSurface = clip(rawReadme, 1_200)
+      }
+      const tools = proj?.rootDir
+        ? createProjectHarnessTools(rt, { workDir: proj.rootDir, profile: 'outsider' })
+        : []
+      const system = [
+        'You are an outsider reviewer with ZERO knowledge of this project\'s history or internal decisions.',
+        `Adopt this persona: ${personaDesc}`,
+        ...(tools.length > 0
+          ? ['You may inspect public-facing documentation and entrypoints using the provided public tools (never internal history/decisions).']
+          : []),
+        'Identify the top moments of confusion or friction a real person like you might hit.',
+        'Frame findings honestly as hypotheses to validate with real users.',
+        'Output ONE raw JSON object only:',
+        '{"title":"...","summary":"...","details":"bulleted list of potential confusion points","evidence":["public doc ref"]}',
+        ...(language ? [`Write text fields in ${language}.`] : []),
+      ].join('\n')
 
-    const { raw, modelRef } = await callAuxText('outsider', system, parts.join('\n\n'), `outsider:${proj?.id ?? 'general'}`)
-    const parsed = parseJsonObject(raw) ?? parseJsonObject(stripReasoning(raw))
-    const finding = {
-      id: makeId('find'),
-      ...(proj ? { projectId: proj.id, projectName: proj.name } : {}),
-      kind: 'outsider',
-      severity: 'info',
-      title: clip(parsed?.title || `Outsider review (${personaValue})`, 100),
-      summary: clip(parsed?.summary || 'Simulated outsider hypotheses (verify with real users).', 260),
-      details: clip(parsed?.details || raw, 1_600),
-      persona: personaValue,
-      hypothesis: true,
-      status: 'open',
-      createdAt: Date.now(),
+      const parts = []
+      if (proj) parts.push(`Product name: ${proj.name}`)
+      if (hint) parts.push(`What I am trying to do: ${hint}`)
+      if (readmeSurface) parts.push(`Public README excerpt:\n${readmeSurface}`)
+      if (parts.length === 0) throw badRequest('Select a project or describe what the outsider should try')
+
+      const { raw, modelRef, toolCallCount, evidence: traceEvidence } = await callAuxHarness(
+        'outsider',
+        system,
+        parts.join('\n\n'),
+        `outsider:${proj?.id ?? 'general'}`,
+        { tools, maxSteps: 5, signal: runCtx?.signal, runCtx },
+      )
+      const parsed = parseJsonObject(raw) ?? parseJsonObject(stripReasoning(raw))
+      const itemEvidence = Array.isArray(parsed?.evidence)
+        ? parsed.evidence.map(e => clip(e, 160)).filter(Boolean).slice(0, 8)
+        : []
+      const mergedEvidence = itemEvidence.length > 0 ? itemEvidence : traceEvidence.slice(0, 6)
+      const finding = {
+        id: makeId('find'),
+        ...(proj ? { projectId: proj.id, projectName: proj.name } : {}),
+        kind: 'outsider',
+        severity: 'info',
+        title: clip(parsed?.title || `Outsider review (${personaValue})`, 100),
+        summary: clip(parsed?.summary || 'Simulated outsider hypotheses (verify with real users).', 260),
+        details: clip(parsed?.details || raw, 1_600),
+        persona: personaValue,
+        hypothesis: true,
+        ...(runCtx?.runId ? { runId: runCtx.runId } : {}),
+        ...(toolCallCount > 0 ? { toolCallCount } : {}),
+        ...(mergedEvidence.length > 0 ? { evidence: mergedEvidence } : {}),
+        status: 'open',
+        createdAt: Date.now(),
+      }
+      await pushFindings([finding])
+      return { finding, modelRef, toolCallCount, summary: finding.title }
     }
-    await pushFindings([finding])
-    return { finding, modelRef }
+
+    if (runAsync && typeof rt.harnessStartAsync === 'function') {
+      const started = await rt.harnessStartAsync({
+        kind: 'proactive-outsider',
+        title: `Outsider review: ${proj?.name ?? personaValue}`,
+        projectId: proj?.id,
+        meta: { persona: personaValue },
+        execute: executeOutsider,
+      })
+      return { async: true, runId: started.runId, run: started.run }
+    }
+    return executeOutsider(undefined)
   }
 
   async function proactiveActFinding({ id, action, language } = {}) {
@@ -624,9 +740,12 @@ export function install(rt) {
     })
   }
 
-  async function proactiveIdleRun({ force = false, taskId, language } = {}) {
+  async function proactiveIdleRun({ force = false, taskId, language, async: runAsync = false } = {}) {
     if (idleInFlight !== null) return { ran: false, reason: 'busy', todayTokens: await todayTokensUsed() }
-    const run = (async () => {
+    const token = { active: true }
+    idleInFlight = token
+    let handedOff = false
+    try {
       const cfg = getConfigSync()
       const tokens = await todayTokensUsed()
       const gate = canRunIdleTask(cfg.idlePool, tokens, new Date(), { force })
@@ -665,55 +784,101 @@ export function install(rt) {
       if (claimed.task === undefined) return { ran: false, reason: 'empty-queue', todayTokens: tokens }
       const task = claimed.task
 
-      let proj
-      try {
-        let context = ''
-        if (task.projectId) {
-          proj = rt.projectGet?.(task.projectId)
-          if (proj) {
-            const exclusions = typeof rt.wikiNegativeList === 'function' ? await rt.wikiNegativeList() : []
-            context = await collectProjectContext(rt, resolveScope(rt, { kind: 'project', projectId: proj.id }), exclusions)
+      const executeIdle = async (runCtx) => {
+        let proj
+        try {
+          let context = ''
+          let tools = []
+          if (task.projectId) {
+            proj = rt.projectGet?.(task.projectId)
+            if (proj) {
+              const exclusions = typeof rt.wikiNegativeList === 'function' ? await rt.wikiNegativeList() : []
+              context = await collectProjectContext(rt, resolveScope(rt, { kind: 'project', projectId: proj.id }), exclusions)
+              tools = createProjectHarnessTools(rt, {
+                projectId: proj.id,
+                workDir: proj.rootDir,
+                profile: proj.riskPolicy === 'strict' ? 'project-readonly' : 'project-verify',
+                allowPropose: true,
+              })
+            }
           }
-        }
-        const system = [
-          'You are running a low-priority read-only background task from the idle pool.',
-          'Provide a concise, actionable note the user can review later.',
-          ...(language ? [`Write in ${language}.`] : []),
-        ].join('\n')
-        const user = `Task (${task.kind}): ${task.title}\n${task.prompt || ''}${context ? `\n\nContext:\n${context}` : ''}`
-        const { raw } = await callAuxText('researcher', system, user, `idle:${task.id}`)
-        const finished = await updateIdleTask(task.id, {
-          status: 'done',
-          finishedAt: Date.now(),
-          resultSummary: clip(raw, 400),
-        })
-        const finalTask = finished.found ? finished.task : { ...task, status: 'done' }
+          const system = [
+            'You are running a low-priority background research/check task from the idle pool.',
+            ...(tools.length > 0
+              ? ['Use the provided tools to inspect the actual codebase, run allowlisted read-only checks, and check Living Wiki / OpenWiki before writing your note. You may call wiki_propose if you find clear doc drift.']
+              : []),
+            'Provide a concise, evidence-grounded actionable note the user can review later.',
+            ...(language ? [`Write in ${language}.`] : []),
+          ].join('\n')
+          const user = `Task (${task.kind}): ${task.title}\n${task.prompt || ''}${context ? `\n\nContext:\n${context}` : ''}`
+          const { raw, toolCallCount, evidence } = await callAuxHarness(
+            'researcher',
+            system,
+            user,
+            `idle:${task.id}`,
+            { tools, maxSteps: 10, signal: runCtx?.signal, runCtx },
+          )
+          const finished = await updateIdleTask(task.id, {
+            status: 'done',
+            finishedAt: Date.now(),
+            resultSummary: clip(raw, 400),
+            ...(runCtx?.runId ? { runId: runCtx.runId } : {}),
+            ...(toolCallCount > 0 ? { toolCallCount } : {}),
+            ...(evidence.length > 0 ? { evidence: evidence.slice(0, 10) } : {}),
+          })
+          const finalTask = finished.found ? finished.task : { ...task, status: 'done' }
 
-        const finding = {
-          id: makeId('find'),
-          ...(proj ? { projectId: proj.id, projectName: proj.name } : {}),
-          kind: 'idle',
-          severity: 'info',
-          title: `Idle task: ${task.title}`,
-          summary: clip(raw, 260),
-          details: clip(raw, 1_600),
-          status: 'open',
-          createdAt: Date.now(),
+          const finding = {
+            id: makeId('find'),
+            ...(proj ? { projectId: proj.id, projectName: proj.name } : {}),
+            kind: 'idle',
+            severity: 'info',
+            title: `Idle task: ${task.title}`,
+            summary: clip(raw, 260),
+            details: clip(raw, 1_600),
+            ...(runCtx?.runId ? { runId: runCtx.runId } : {}),
+            ...(toolCallCount > 0 ? { toolCallCount } : {}),
+            ...(evidence.length > 0 ? { evidence: evidence.slice(0, 10) } : {}),
+            status: 'open',
+            createdAt: Date.now(),
+          }
+          await pushFindings([finding])
+          return { ran: true, task: finalTask, finding, idleTasks: finished.idleTasks, summary: finding.title }
+        } catch (error) {
+          const message = clip(error?.message ?? 'failed', 200)
+          const failed = await updateIdleTask(task.id, { status: 'failed', error: message, finishedAt: Date.now() })
+          const finalTask = failed.found ? failed.task : { ...task, status: 'failed', error: message }
+          return { ran: false, reason: 'error', error: message, task: finalTask, idleTasks: failed.idleTasks }
         }
-        await pushFindings([finding])
-        return { ran: true, task: finalTask, finding, idleTasks: finished.idleTasks }
-      } catch (error) {
-        const message = clip(error?.message ?? 'failed', 200)
-        const failed = await updateIdleTask(task.id, { status: 'failed', error: message, finishedAt: Date.now() })
-        const finalTask = failed.found ? failed.task : { ...task, status: 'failed', error: message }
-        return { ran: false, reason: 'error', error: message, task: finalTask, idleTasks: failed.idleTasks }
       }
-    })()
-    idleInFlight = run
-    try {
-      return await run
+
+      if (runAsync && typeof rt.harnessStartAsync === 'function') {
+        try {
+          const started = await rt.harnessStartAsync({
+            kind: 'proactive-idle',
+            title: `Idle: ${task.title}`,
+            projectId: task.projectId,
+            meta: { taskId: task.id, kind: task.kind },
+            execute: async (runCtx) => {
+              try {
+                return await executeIdle(runCtx)
+              } finally {
+                if (idleInFlight === token) idleInFlight = null
+              }
+            },
+          })
+          handedOff = true
+          await updateIdleTask(task.id, { runId: started.runId })
+          return { ran: true, async: true, runId: started.runId, run: started.run, task: { ...task, runId: started.runId } }
+        } catch (err) {
+          await updateIdleTask(task.id, { status: 'failed', error: clip(err?.message ?? 'failed', 200), finishedAt: Date.now() }).catch(() => {})
+          throw err
+        }
+      }
+
+      return await executeIdle(undefined)
     } finally {
-      if (idleInFlight === run) idleInFlight = null
+      if (!handedOff && idleInFlight === token) idleInFlight = null
     }
   }
 
@@ -801,6 +966,47 @@ export function install(rt) {
     }
   }
 
+  async function proactiveSweep({ now = Date.now(), maxAgeMs } = {}) {
+    const ageMs = Number.isFinite(maxAgeMs) ? maxAgeMs : localRetentionPolicy(rt.config).proactiveMs
+    if (!(ageMs > 0)) return { skipped: true, findingsRemoved: 0, idleTasksRemoved: 0 }
+    const result = await serialized(async () => {
+      const findings = getFindingsSync()
+      const keptFindings = findings.filter(item => {
+        const at = Number.isFinite(item?.updatedAt) ? item.updatedAt : (Number.isFinite(item?.createdAt) ? item.createdAt : 0)
+        if (at <= 0) return true
+        return now - at < ageMs
+      })
+      const removedFindingIds = findings
+        .filter(item => !keptFindings.includes(item))
+        .map(item => item?.id)
+        .filter(Boolean)
+      if (removedFindingIds.length > 0) await saveFindings(keptFindings)
+
+      const tasks = await readIdleTasks()
+      const terminal = new Set(['done', 'failed'])
+      const keptTasks = tasks.filter(item => {
+        if (!item || !terminal.has(item.status)) return true
+        const at = Number.isFinite(item?.finishedAt) ? item.finishedAt : (Number.isFinite(item?.createdAt) ? item.createdAt : 0)
+        if (at <= 0) return true
+        return now - at < ageMs
+      })
+      const removedTaskIds = tasks
+        .filter(item => !keptTasks.includes(item))
+        .map(item => item?.id)
+        .filter(Boolean)
+      if (removedTaskIds.length > 0) await saveIdleTasks(keptTasks)
+
+      return {
+        findingsRemoved: removedFindingIds.length,
+        idleTasksRemoved: removedTaskIds.length,
+        removedFindingIds,
+        removedTaskIds,
+      }
+    })
+    if (result.findingsRemoved > 0) rt.inboxChanged?.()
+    return result
+  }
+
   // Register custom Inbox source so surfaced proactive items respect throttling live.
   const removeInboxSource = rt.addInboxSource?.(() => {
     const cfg = getConfigSync()
@@ -872,6 +1078,7 @@ export function install(rt) {
     proactiveIdleRemove,
     proactiveIdleRun,
     proactiveRunSelfMaintenance,
+    proactiveSweep,
     modelForRole,
   })
 }

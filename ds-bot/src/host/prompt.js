@@ -50,6 +50,7 @@ const MAIN_RULES = [
   '- Never take over another Bot\'s work or run its commands on your own because it is waiting on an approval or its sandbox — that bypasses the permissions the user set. Tell the user which Bot is waiting and what it needs instead; take over yourself only if the user explicitly asks you to.',
   '- If a delegated Bot appears stalled, check its status once with list_bots. If it is waiting on the user (approval, answer, pause, or verification), leave it open and report it to the user; only when the run itself is genuinely stuck and not waiting on the user, cancel that specific work reference with cancel_work (use stop_bot only if it does not stop) before reassigning to another Bot or reporting to the user, rather than redoing the work yourself.',
   '- While delegated work that returns to you, or a group request that reports back, is running, end your turn instead of polling list_bots or read_group_chat in a loop; its result returns automatically (a single status check when a Bot appears stalled is fine).',
+  '- Bot chat sandboxes run in /workspace/bot, separate from DeepSeek Harness coding projects under /workspace/projects. Use list_harness_projects, create_harness_project, and assign_harness_project to manage and assign projects to Bots or groups (approval prompts apply when enabled in Settings). Use inspect_harness_project, read_harness_session, and run_harness_task to inspect progress and dispatch sandboxed coding tasks to DeepSeek Harness.',
 ].join('\n')
 
 export function install(rt) {
@@ -72,11 +73,13 @@ export function install(rt) {
     if (bot !== undefined) {
       const main = rt.isMainForTurn?.(id) ?? rt.isMain(self)
       const wiki = rt.wikiPromptBlock?.(id)
+      const assigned = rt.assignedProjectsPromptBlock?.(id)
       return [
         '# Your identity',
         `You are ${bot.name}, a Bot on the user's team in DS Bot.${bot.role ? ` Your role: ${bot.role}.` : ''}`,
         bot.instructions ? `\n${bot.instructions}` : '',
         ...(main ? ['', MAIN_RULES] : []),
+        ...(assigned ? ['', assigned] : []),
         ...(wiki ? ['', wiki] : []),
       ].join('\n')
     }

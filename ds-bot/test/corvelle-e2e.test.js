@@ -207,7 +207,8 @@ test('full Corvelle PA loop across Stages 1-4 keeps source repo clean and enforc
   assert.match(archDoc.content, /Stream chunks instead of buffering/)
 
   const wikiSt = await rt.wikiState({ projectId: project.id })
-  assert.equal(wikiSt.pendingProposals, 1)
+  // 1 proposal from envisagerDispatch write-back + 1 from ephemeral wrap-up distillation.
+  assert.equal(wikiSt.pendingProposals, 2)
   assert.ok(wikiSt.negative.some(item => item.label === 'Eager pre-render all chapters'))
 
   // 4. Proactive inspection + zero-history outsider + real Inbox + async idle budget gate

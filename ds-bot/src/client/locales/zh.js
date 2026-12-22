@@ -4241,7 +4241,20 @@ const ENVISAGER_ZH = {
   "Blank wish": "空白许愿",
   "Not sure what to build? Spark 5 ideas from your context and memory.": "不确定做什么？结合上下文与记忆激发 5 个灵感。",
   "Free explore": "自由探索",
-  "Go wide for unexpected, creative product directions.": "加大发散度，探索意想不到的创意方向。"
+  "Go wide for unexpected, creative product directions.": "加大发散度，探索意想不到的创意方向。",
+  "Background exploration failed": "后台深度探索失败",
+  "Exploration cancelled.": "已取消探索。",
+  "Sent to Living Wiki proposals.": "已发送至长期知识库待审提案。",
+  "Could not send to Wiki": "无法发送至知识库",
+  "{n} tool step(s)": "{n} 步工具调用",
+  "Show trace": "展开轨迹",
+  "Hide trace": "收起轨迹",
+  "OpenWiki · {n} page(s)": "OpenWiki · {n} 页",
+  "Living Wiki linked": "已联动长期知识库",
+  "{n} stale": "{n} 页过期",
+  "Send to Living Wiki proposal": "发送到长期知识库提案",
+  "Deep tools": "深度工具",
+  "Send to Wiki": "存入知识库"
 }
 Object.assign(ZH, ENVISAGER_ZH)
 
@@ -4320,7 +4333,44 @@ const WIKI_ZH = {
   "Known issues": "已知问题",
   "Auto low-risk": "低风险自动",
   "Balanced": "均衡",
-  "Strict approval": "严格审批"
+  "Strict approval": "严格审批",
+  "OpenWiki sync completed.": "OpenWiki 同步完成。",
+  "OpenWiki sync failed": "OpenWiki 同步失败",
+  "Could not read OpenWiki page": "无法读取 OpenWiki 页面",
+  "OpenWiki environment scan completed.": "OpenWiki 环境扫描完成。",
+  "Could not scan OpenWiki": "无法扫描 OpenWiki",
+  "OpenWiki will sync back to repository openwiki/.": "OpenWiki 将同步写回仓库的 openwiki/ 目录。",
+  "OpenWiki stays centralized inside DS Bot data.": "OpenWiki 保持集中保存在 DS Bot 数据目录中。",
+  "Could not update OpenWiki config": "无法更新 OpenWiki 配置",
+  "OpenWiki sync started in background…": "OpenWiki 同步已在后台启动…",
+  "Could not sync OpenWiki": "无法同步 OpenWiki",
+  "Imported {n} page(s) from personal OpenWiki.": "已从个人 OpenWiki 导入 {n} 页。",
+  "Could not import personal OpenWiki": "无法导入个人 OpenWiki",
+  "Project imported and linked with OpenWiki.": "项目已导入并关联 OpenWiki。",
+  "Could not import project": "无法导入项目",
+  "OpenWiki integration (OKF v0.3)": "OpenWiki 集成（OKF v0.3）",
+  "CLI: {ver}": "CLI：{ver}",
+  "Built-in OKF engine": "内置 OKF 引擎",
+  "Scanning…": "扫描中…",
+  "Scan": "扫描",
+  "Syncing…": "同步中…",
+  "Sync / Build OpenWiki": "同步 / 构建 OpenWiki",
+  "Global OpenWiki found (~/.openwiki)": "检测到全局 OpenWiki（~/.openwiki）",
+  "{n} personal wiki page(s)": "{n} 篇个人知识页",
+  "Import to personal memory": "导入到个人记忆",
+  "Detected unregistered OpenWiki folders": "检测到未注册但含 OpenWiki 的目录",
+  "Register & import": "注册并导入",
+  "{src} · {n} page(s){stale}": "{src} · {n} 页{stale}",
+  "DS Bot managed OKF": "DS Bot 托管 OKF",
+  "Repo OpenWiki": "仓库自带 OpenWiki",
+  "stale": "已过期",
+  "No OpenWiki yet for this project. Click Sync / Build OpenWiki to generate OKF pages.": "该项目暂无 OpenWiki。点击「同步 / 构建 OpenWiki」生成 OKF 知识页。",
+  "Sync back to repo openwiki/": "同步写回仓库 openwiki/",
+  "Sources": "证据来源",
+  "Linked wish trees ({n})": "关联的许愿树（{n}）",
+  "Start wish from this project": "基于此项目许愿",
+  "No wish trees linked to this project yet.": "暂无关联到此项目的许愿树。",
+  "Open in Wish Tree": "在许愿树中打开"
 }
 Object.assign(ZH, WIKI_ZH)
 
@@ -4431,7 +4481,15 @@ const PROACTIVE_ZH = {
   "Auto-inspect this project periodically": "定期自动巡检此项目",
   "Repository path (optional)": "仓库路径（可选）",
   "Leave blank to use current runtime folder": "留空则使用当前运行目录",
-  "Save path": "保存路径"
+  "Save path": "保存路径",
+  "Deep inspection started in background…": "深度体检已在后台启动…",
+  "Outsider review started in background…": "局外人体验已在后台启动…",
+  "Idle task started in background…": "闲置任务已在后台启动…",
+  "Background harness runs": "后台 Harness 运行记录",
+  "Refresh": "刷新",
+  "Trace": "轨迹",
+  "Hide evidence ({n})": "收起证据（{n}）",
+  "Evidence ({n})": "证据（{n}）"
 }
 Object.assign(ZH, PROACTIVE_ZH)
 Object.assign(ZH, {
@@ -4458,5 +4516,15 @@ Object.assign(ZH, {
   "Sign in with your ChatGPT account.": "使用你的 ChatGPT 账号登录。",
   "Sign in with your SpaceXSI account.": "使用你的 SpaceXSI 账号登录。",
   "Start with a blank setup": "从空白状态开始",
-  "Subscription plans": "订阅套餐"
+  "Subscription plans": "订阅套餐",
+  "Require approval for Main Bot project assignment": "主 Bot 分配项目与派发 Harness 任务前需确认",
+  "Ask for confirmation before the Main Bot creates or assigns Harness projects or dispatches Harness coding tasks. Turn off to trust the Main Bot directly.": "开启后，主 Bot 新建或分配 Harness 项目以及派发编程任务前会弹出确认卡；关闭后直接信任主 Bot。",
+  "Enter a project name or folder path first": "请先填写项目名称或文件夹路径",
+  "Harness project created in sandbox root.": "已在沙箱项目根目录创建 Harness 项目。",
+  "Removed project assignment.": "已取消该项目的 Bot 分配。",
+  "Assigned project to Bot.": "已将该 Harness 项目分配给 Bot。",
+  "Could not update assignment": "更新项目分配失败",
+  "Folder path (optional; leave blank to create under {root})": "文件夹路径（留空则自动创建于 {root} 下）",
+  "Short folder slug (optional, e.g. my-app)": "目录短名（可选，例如 my-app）",
+  "Sandbox": "沙箱"
 })

@@ -2,18 +2,40 @@
 // Never writes files inside any project's source repository.
 // Exposes a synchronous, session-frozen `wikiPromptBlock(sessionId)` so prompt.js
 // keeps byte-stable LLM prefix caching while strictly skipping private Bots.
+import { execFile as execFileCb } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { appendFile, mkdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { promisify } from 'node:util'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { createProjectHarnessTools, runDeepHarness } from './deep-harness.js'
+import { localRetentionPolicy } from './local-retention.js'
 import {
+  clipText,
   createWriteQueue,
   isPrivateBot,
+  parseJsonObject,
   readJson,
   readJsonSync,
   writeJsonAtomic,
   writeTextAtomic,
 } from './local-store.js'
+import {
+  detectOpenWikiCli,
+  detectRepoOpenWikiSignals,
+  discoverGlobalOpenWiki,
+  openWikiPromptBlock,
+  readOpenWikiDigest,
+  readOpenWikiPage,
+  readOpenWikiPageFromDir,
+  searchOpenWiki,
+  writeOkfPages,
+} from './openwiki.js'
+import { splitRef, stripReasoning } from './text.js'
+
+const execFile = promisify(execFileCb)
+const TOOL_OUTPUT = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] }
 
 export const WIKI_DOC_KEYS = Object.freeze(['vision', 'architecture', 'decisions', 'known-issues'])
 const DOC_LABELS = {
@@ -83,8 +105,12 @@ export function wikiRoutes(rt) {
       readOnly: true,
       handler: async ({ body }) => {
         await requireReady()
+        const rawScope = String(body.scope ?? '')
+        const scope = rawScope === 'project' || rawScope === 'openwiki' || rawScope === 'openwiki-personal'
+          ? rawScope
+          : 'personal'
         return rt.wikiReadDoc({
-          scope: body.scope === 'project' ? 'project' : 'personal',
+          scope,
           projectId: typeof body.projectId === 'string' && body.projectId ? body.projectId : undefined,
           docKey: typeof body.docKey === 'string' ? body.docKey : undefined,
         })
@@ -168,12 +194,55 @@ export function wikiRoutes(rt) {
         return { ok: true }
       },
     },
+    'wiki-openwiki-scan': {
+      readOnly: true,
+      handler: async ({ body }) => {
+        await requireReady()
+        return rt.wikiOpenWikiScan({
+          refresh: body?.refresh !== false,
+        })
+      },
+    },
+    'wiki-openwiki-config': {
+      readOnly: false,
+      handler: async ({ body }) => {
+        await requireReady()
+        return rt.wikiOpenWikiSetConfig({
+          projectId: String(body?.projectId ?? ''),
+          syncToRepo: Boolean(body?.syncToRepo),
+        })
+      },
+    },
+    'wiki-openwiki-sync': {
+      readOnly: false,
+      handler: async ({ body }) => {
+        await requireReady()
+        return rt.wikiOpenWikiSync({
+          projectId: String(body?.projectId ?? ''),
+          writeToRepo: body?.writeToRepo === undefined ? undefined : Boolean(body.writeToRepo),
+          forceInit: body?.forceInit === true,
+          async: body?.async === true,
+          language: typeof body?.language === 'string' ? body.language : undefined,
+        })
+      },
+    },
+    'wiki-openwiki-import-personal': {
+      readOnly: false,
+      handler: async ({ body }) => {
+        await requireReady()
+        return rt.wikiImportPersonalOpenWiki({
+          paths: Array.isArray(body?.paths) ? body.paths.map(String) : undefined,
+        })
+      },
+    },
   }
 }
 
 export function install(rt) {
   const rootDir = join(rt.home, 'wiki')
   const projectsDir = join(rootDir, 'projects')
+  const managedOpenWikiRoot = join(rootDir, 'openwiki')
+  const openwikiConfigPath = join(rootDir, 'openwiki-config.json')
   const personalPath = join(rootDir, 'personal.md')
   const negativePath = join(rootDir, 'negative.json')
   const proposalsPath = join(rootDir, 'proposals.json')
@@ -182,7 +251,39 @@ export function install(rt) {
 
   const frozenBlocks = new Map()
   let negativeMigrated = false
+  let envScanCache = null
   const serialized = createWriteQueue()
+
+  const wikiManagedOpenWikiDir = projectId => {
+    const safe = String(projectId ?? '').trim()
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{3,63}$/.test(safe)) return undefined
+    return join(managedOpenWikiRoot, safe)
+  }
+
+  const readOpenWikiConfig = async () => {
+    const data = await readJson(openwikiConfigPath, { projects: {} })
+    return data?.projects && typeof data.projects === 'object' && !Array.isArray(data.projects) ? data.projects : {}
+  }
+  const writeOpenWikiConfig = async (projectsMap) => {
+    await writeJsonAtomic(openwikiConfigPath, rootDir, { projects: projectsMap, updatedAt: Date.now() })
+  }
+
+  const resolveAuxModelRoute = () => {
+    const candidates = [
+      typeof rt.modelForRole === 'function' ? rt.modelForRole('researcher') : undefined,
+      rt.state?.prefs?.defaultBotModel,
+      rt.state?.persistentBotId ? rt.state?.bots?.[rt.state.persistentBotId]?.model : undefined,
+      typeof rt.defaultRef === 'function' ? rt.defaultRef() : undefined,
+    ]
+    for (const ref of candidates) {
+      if (typeof ref !== 'string' || ref.trim() === '') continue
+      const route = splitRef(ref.trim())
+      if (!route.provider || !route.model) continue
+      if (route.provider.startsWith('local-')) continue
+      return route
+    }
+    return undefined
+  }
 
   function docTarget(scope, projectId, docKey) {
     if (scope === 'personal') {
@@ -274,7 +375,58 @@ export function install(rt) {
     return entries
   }
 
-  async function wikiReadDoc({ scope = 'personal', projectId, docKey } = {}) {
+  async function wikiReadDoc({ scope = 'personal', projectId, docKey, openwikiHome } = {}) {
+    if (scope === 'openwiki-personal') {
+      const globalInfo = discoverGlobalOpenWiki({ openwikiHome })
+      if (!globalInfo.hasWiki || !globalInfo.wikiDir) throw notFound('Personal OpenWiki not found')
+      const path = String(docKey ?? '').trim()
+      if (!path) throw badRequest('Choose an OpenWiki page path')
+      const page = readOpenWikiPageFromDir(globalInfo.wikiDir, path, { source: 'personal' })
+      if (!page) throw notFound('Personal OpenWiki page not found')
+      return {
+        scope: 'openwiki-personal',
+        docKey: page.path,
+        content: page.content,
+        openwiki: {
+          source: 'personal',
+          title: page.title,
+          description: page.description,
+          type: page.type,
+          status: page.status,
+          stale: page.stale,
+          staleAfter: page.staleAfter,
+          tags: page.tags,
+          ...(page.sources ? { sources: page.sources } : {}),
+        },
+      }
+    }
+    if (scope === 'openwiki') {
+      const safeProj = assertValidProjectId(projectId)
+      const proj = rt.projectGet?.(safeProj)
+      if (!proj) throw notFound('Unknown project')
+      const path = String(docKey ?? '').trim()
+      if (!path) throw badRequest('Choose an OpenWiki page path')
+      const managedDir = wikiManagedOpenWikiDir(proj.id)
+      const page = readOpenWikiPage(proj.rootDir, path, { managedDir })
+      if (!page) throw notFound('OpenWiki page not found')
+      return {
+        scope: 'openwiki',
+        projectId: proj.id,
+        docKey: page.path,
+        content: page.content,
+        openwiki: {
+          source: page.source ?? 'repo',
+          title: page.title,
+          description: page.description,
+          type: page.type,
+          status: page.status,
+          stale: page.stale,
+          staleAfter: page.staleAfter,
+          tags: page.tags,
+          ...(page.sources ? { sources: page.sources } : {}),
+        },
+      }
+    }
     const target = docTarget(scope, projectId, docKey)
     const content = await readFile(target.filePath, 'utf8').catch(() => '')
     return { scope: target.scope, ...(target.projectId ? { projectId: target.projectId } : {}), docKey: target.docKey, content }
@@ -496,6 +648,22 @@ export function install(rt) {
         await checkDoc('project', proj.id, docKey, `${proj.name} / ${DOC_LABELS[docKey]}`)
         if (hits.length >= 40) break
       }
+      if (hits.length < 40) {
+        const managedDir = wikiManagedOpenWikiDir(proj.id)
+        const openwikiHits = searchOpenWiki(proj.rootDir, {
+          query: q,
+          projectId: proj.id,
+          limit: 40 - hits.length,
+          managedDir,
+        })
+        for (const hit of openwikiHits) {
+          if (hits.length >= 40) break
+          hits.push({
+            ...hit,
+            label: `${proj.name} / OpenWiki: ${hit.title ?? hit.path}`,
+          })
+        }
+      }
       if (hits.length >= 40) break
     }
     const negs = await ensureNegativeLoaded()
@@ -507,6 +675,296 @@ export function install(rt) {
       }
     }
     return { hits }
+  }
+
+  async function wikiOpenWikiScan({ refresh = true, openwikiHome } = {}) {
+    const now = Date.now()
+    if (!refresh && !openwikiHome && envScanCache && now - envScanCache.at < 30_000) {
+      return envScanCache.value
+    }
+    const [cli, globalPersonal] = await Promise.all([
+      detectOpenWikiCli({ refresh }),
+      Promise.resolve(discoverGlobalOpenWiki({ openwikiHome, now })),
+    ])
+    const projects = rt.projectsList?.() ?? []
+    const registeredRoots = new Set(projects.map(p => (p.rootDir ? resolve(p.rootDir) : '')).filter(Boolean))
+    const candidatesMap = new Map()
+    const checkCandidate = (rawDir, sourceLabel) => {
+      if (typeof rawDir !== 'string' || rawDir.trim() === '') return
+      const dir = resolve(rawDir.trim())
+      if (registeredRoots.has(dir) || candidatesMap.has(dir)) return
+      const signals = detectRepoOpenWikiSignals(dir)
+      if (!signals.detected) return
+      candidatesMap.set(dir, {
+        dir,
+        name: dir.split(/[\\/]/).filter(Boolean).pop() || dir,
+        source: sourceLabel,
+        wikiDetected: signals.wikiDetected,
+        signals: signals.signals,
+      })
+    }
+    for (const bot of Object.values(rt.state?.bots ?? {})) {
+      if (!bot || isPrivateBot(bot) || bot.ephemeral?.outsider === true) continue
+      checkCandidate(bot.workDir, `bot:${bot.name || bot.id}`)
+    }
+    for (const room of Object.values(rt.state?.rooms ?? {})) {
+      if (!room) continue
+      checkCandidate(room.workDir, `room:${room.name || room.id}`)
+    }
+    const value = {
+      cli,
+      globalPersonal,
+      unregisteredCandidates: [...candidatesMap.values()].slice(0, 20),
+      scannedAt: now,
+    }
+    if (!openwikiHome) envScanCache = { at: now, value }
+    return value
+  }
+
+  async function wikiOpenWikiSetConfig({ projectId, syncToRepo } = {}) {
+    const safeProj = assertValidProjectId(projectId)
+    const proj = rt.projectGet?.(safeProj)
+    if (!proj) throw notFound('Unknown project')
+    return serialized(async () => {
+      const cfg = await readOpenWikiConfig()
+      cfg[safeProj] = {
+        ...(cfg[safeProj] ?? {}),
+        syncToRepo: Boolean(syncToRepo),
+        updatedAt: Date.now(),
+      }
+      await writeOpenWikiConfig(cfg)
+      return { projectId: safeProj, config: cfg[safeProj] }
+    })
+  }
+
+  async function readHeadCommitSha(rootDir) {
+    try {
+      const { stdout } = await execFile('git', ['rev-parse', '--short', 'HEAD'], {
+        cwd: rootDir,
+        timeout: 4_000,
+        windowsHide: true,
+      })
+      return String(stdout ?? '').trim()
+    } catch {
+      return ''
+    }
+  }
+
+  async function wikiOpenWikiSync({ projectId, writeToRepo, forceInit = false, async: runAsync = false, language } = {}) {
+    const safeProj = assertValidProjectId(projectId)
+    const proj = rt.projectGet?.(safeProj)
+    if (!proj) throw notFound('Unknown project')
+
+    const cfgMap = await readOpenWikiConfig()
+    const projCfg = cfgMap[safeProj] ?? {}
+    const shouldWriteRepo = writeToRepo !== undefined ? Boolean(writeToRepo) : Boolean(projCfg.syncToRepo)
+
+    const executeSync = async (runCtx) => {
+      const cli = await detectOpenWikiCli()
+      const managedDir = wikiManagedOpenWikiDir(safeProj)
+      const beforeDigest = readOpenWikiDigest(proj.rootDir, { now: Date.now(), managedDir })
+      const commitSha = await readHeadCommitSha(proj.rootDir)
+
+      if (shouldWriteRepo && cli.installed && cli.path) {
+        const subCmd = (forceInit || !beforeDigest.repoDetected) ? '--init' : '--update'
+        await runCtx?.setAction?.(`openwiki code ${subCmd}`)
+        await execFile(cli.path, ['code', subCmd], {
+          cwd: proj.rootDir,
+          timeout: 180_000,
+          maxBuffer: 2 * 1024 * 1024,
+          signal: runCtx?.signal,
+          windowsHide: true,
+        })
+        await runCtx?.recordStep?.({
+          index: 1,
+          tool: 'openwiki_cli',
+          args: `code ${subCmd}`,
+          ok: true,
+          durationMs: 0,
+          summary: `Completed openwiki code ${subCmd} in repository.`,
+          at: Date.now(),
+        }, [`repo:${proj.rootDir}`])
+        const afterDigest = readOpenWikiDigest(proj.rootDir, { now: Date.now(), managedDir })
+        await serialized(async () => {
+          const latest = await readOpenWikiConfig()
+          latest[safeProj] = {
+            ...(latest[safeProj] ?? {}),
+            syncToRepo: shouldWriteRepo,
+            lastSyncedAt: Date.now(),
+            lastCommit: commitSha || null,
+            lastMode: 'cli-repo',
+          }
+          await writeOpenWikiConfig(latest)
+        })
+        wikiClearCache()
+        return {
+          ok: true,
+          source: 'repo',
+          mode: 'cli-repo',
+          pageCount: afterDigest.pageCount,
+          summary: `Synced ${afterDigest.pageCount} OpenWiki page(s) via CLI.`,
+          openwiki: buildOpenWikiView(proj, { syncToRepo: shouldWriteRepo, lastSyncedAt: Date.now(), lastCommit: commitSha || null }),
+        }
+      }
+
+      const route = resolveAuxModelRoute()
+      if (!route) throw badRequest('No available non-CLI model configured for built-in OpenWiki sync.', 'bot/no-model')
+
+      const tools = createProjectHarnessTools(rt, {
+        projectId: proj.id,
+        workDir: proj.rootDir,
+        profile: 'project-readonly',
+        allowPropose: false,
+      })
+      const system = [
+        'You are the built-in OpenWiki (OKF v0.3) maintainer for DS Bot.',
+        'Use the provided tools to inspect the repository layout, recent git changes, key source files, and existing Living Wiki / OpenWiki docs.',
+        'Produce ONE raw JSON object only describing concise, grounded OKF v0.3 wiki pages:',
+        '{"quickstart":"markdown entry guide","pages":[{"path":"architecture/overview.md","type":"concept","title":"...","description":"...","tags":["..."],"sources":["src/..."],"content":"markdown body"}]}',
+        'Generate 2 to 8 focused, factual pages grounded in files you actually inspected. Do NOT invent modules or paths.',
+        ...(language ? [`Write text in ${language}.`] : []),
+      ].join('\n')
+      const lastCommitNote = projCfg.lastCommit
+        ? `Previous sync commit: ${projCfg.lastCommit}. Current HEAD: ${commitSha || 'unknown'}. Check git_inspect diff_stat if appropriate.`
+        : `Initial OKF generation. Current HEAD: ${commitSha || 'unknown'}.`
+      const user = `Project: ${proj.name}\nFolder: ${proj.rootDir}\nVision: ${proj.vision || '(none)'}\n${lastCommitNote}\n\nInspect the project with tools first, then output the OKF JSON bundle.`
+
+      const harnessRes = await runDeepHarness(rt, {
+        route,
+        system,
+        user,
+        tools,
+        maxSteps: 8,
+        maxTokens: 6_144,
+        cacheTag: `openwiki-sync:${proj.id}`,
+        signal: runCtx?.signal,
+        runCtx,
+      })
+      const parsed = parseJsonObject(harnessRes.text) ?? parseJsonObject(stripReasoning(harnessRes.text))
+      if (!parsed || (!parsed.quickstart && !Array.isArray(parsed.pages))) {
+        throw badRequest('Built-in OpenWiki sync did not return valid OKF JSON.', 'bot/model-output')
+      }
+
+      const targetDir = shouldWriteRepo ? join(proj.rootDir, 'openwiki') : managedDir
+      const writeRes = await writeOkfPages(targetDir, {
+        title: proj.name,
+        quickstart: parsed.quickstart ?? '',
+        pages: Array.isArray(parsed.pages) ? parsed.pages : [],
+        commitSha,
+      })
+      const syncedAt = Date.now()
+      const lastMode = shouldWriteRepo ? 'builtin-repo' : 'builtin-managed'
+      await serialized(async () => {
+        const latest = await readOpenWikiConfig()
+        latest[safeProj] = {
+          ...(latest[safeProj] ?? {}),
+          syncToRepo: shouldWriteRepo,
+          lastSyncedAt: syncedAt,
+          lastCommit: commitSha || null,
+          lastMode,
+        }
+        await writeOpenWikiConfig(latest)
+      })
+      wikiClearCache()
+      const view = buildOpenWikiView(proj, { syncToRepo: shouldWriteRepo, lastSyncedAt: syncedAt, lastCommit: commitSha || null, lastMode })
+      return {
+        ok: true,
+        source: shouldWriteRepo ? 'repo' : 'managed',
+        mode: lastMode,
+        pageCount: writeRes.pageCount,
+        toolCallCount: harnessRes.toolCallCount,
+        summary: `Generated ${writeRes.pageCount} OKF v0.3 page(s) (${shouldWriteRepo ? 'repo openwiki/' : 'managed central store'}).`,
+        openwiki: view,
+      }
+    }
+
+    if (runAsync && typeof rt.harnessStartAsync === 'function') {
+      const started = await rt.harnessStartAsync({
+        kind: 'openwiki-sync',
+        title: `OpenWiki sync: ${proj.name}`,
+        projectId: proj.id,
+        scopeKey: `project:${proj.id}`,
+        meta: { writeToRepo: shouldWriteRepo },
+        execute: executeSync,
+      })
+      return { async: true, runId: started.runId, run: started.run }
+    }
+    return executeSync(undefined)
+  }
+
+  async function wikiImportPersonalOpenWiki({ paths, openwikiHome } = {}) {
+    const info = discoverGlobalOpenWiki({ openwikiHome })
+    if (!info.hasWiki || !info.wikiDir) throw notFound('No personal OpenWiki found at ~/.openwiki/wiki')
+    const wanted = Array.isArray(paths) && paths.length > 0
+      ? paths.map(p => String(p ?? '').trim()).filter(Boolean)
+      : info.pages.slice(0, 12).map(p => p.path)
+    const chunks = []
+    if (wanted.length === 0 && info.indexExcerpt) {
+      chunks.push(`### OpenWiki Personal Index\n${info.indexExcerpt}`)
+    } else {
+      for (const relPath of wanted.slice(0, 20)) {
+        const page = readOpenWikiPageFromDir(info.wikiDir, relPath, { source: 'personal' })
+        if (!page?.content) continue
+        chunks.push(`### ${page.title} (${page.path})\n${clipText(page.content, 1_500)}`)
+      }
+    }
+    if (chunks.length === 0) return { imported: 0, unchanged: true }
+    const section = `## Imported from ~/.openwiki/wiki (${new Date().toISOString().slice(0, 10)})\n\n${chunks.join('\n\n')}`
+    const res = await wikiAppendDoc({
+      scope: 'personal',
+      text: section,
+      reason: `Imported ${chunks.length} page(s) from personal OpenWiki`,
+      by: 'openwiki-import',
+    })
+    wikiClearCache()
+    return { imported: chunks.length, ...res }
+  }
+
+  function buildOpenWikiView(project, projCfg = {}) {
+    if (!project?.rootDir) {
+      return { detected: false, source: null, repoDetected: false, managedDetected: false, syncToRepo: Boolean(projCfg.syncToRepo) }
+    }
+    const managedDir = wikiManagedOpenWikiDir(project.id)
+    const digest = readOpenWikiDigest(project.rootDir, { now: Date.now(), managedDir })
+    if (!digest.detected) {
+      return {
+        detected: false,
+        source: null,
+        repoDetected: digest.repoDetected,
+        managedDetected: digest.managedDetected,
+        syncToRepo: Boolean(projCfg.syncToRepo),
+        lastSyncedAt: projCfg.lastSyncedAt ?? null,
+        lastCommit: projCfg.lastCommit ?? null,
+        lastMode: projCfg.lastMode ?? null,
+      }
+    }
+    return {
+      detected: true,
+      source: digest.source ?? 'repo',
+      repoDetected: digest.repoDetected,
+      managedDetected: digest.managedDetected,
+      dir: digest.dirRelative,
+      configured: digest.configured,
+      syncToRepo: Boolean(projCfg.syncToRepo),
+      lastSyncedAt: projCfg.lastSyncedAt ?? null,
+      lastCommit: projCfg.lastCommit ?? null,
+      lastMode: projCfg.lastMode ?? null,
+      pageCount: digest.pageCount,
+      staleCount: digest.staleCount,
+      indexExcerpt: digest.indexExcerpt,
+      quickstartExcerpt: digest.quickstartExcerpt,
+      pages: digest.pages.map(page => ({
+        path: page.path,
+        title: page.title,
+        description: page.description,
+        type: page.type,
+        status: page.status,
+        stale: page.stale,
+        staleAfter: page.staleAfter,
+        tags: page.tags,
+        ...(page.sources ? { sources: page.sources } : {}),
+      })),
+    }
   }
 
   async function wikiState({ projectId } = {}) {
@@ -522,13 +980,20 @@ export function install(rt) {
         projectDocs[key] = { content: doc.content, length: doc.content.length }
       }
     }
-    const [negative, proposals, journal] = await Promise.all([
+    const [negative, proposals, journal, owCfgMap, openwikiEnv] = await Promise.all([
       ensureNegativeLoaded(),
       readProposals(),
       readJournalEntries({ projectId: activeProjectId ?? undefined, limit: 30 }),
+      readOpenWikiConfig(),
+      wikiOpenWikiScan({ refresh: false }).catch(() => ({ cli: { installed: false }, globalPersonal: { detected: false, pages: [] }, unregisteredCandidates: [] })),
     ])
     const skillsView = typeof rt.capabilityLibraryView === 'function' ? rt.capabilityLibraryView() : undefined
     const skillCount = Array.isArray(skillsView?.skills) ? skillsView.skills.length : 0
+    const activeProject = projects.find(project => project.id === activeProjectId)
+    const openwiki = buildOpenWikiView(activeProject, activeProjectId ? (owCfgMap[activeProjectId] ?? {}) : {})
+    const relatedWishes = activeProjectId && typeof rt.envisagerListForProject === 'function'
+      ? await rt.envisagerListForProject(activeProjectId, activeProject?.rootDir).catch(() => [])
+      : []
     return {
       projects,
       activeProjectId,
@@ -539,6 +1004,9 @@ export function install(rt) {
       pendingProposals: proposals.filter(item => item.status === 'pending').length,
       journal,
       skillCount,
+      openwiki,
+      openwikiEnv,
+      relatedWishes,
     }
   }
 
@@ -567,6 +1035,10 @@ export function install(rt) {
     }
 
     const project = rt.projectForSession?.(sessionId)
+    const managedDir = project?.id ? wikiManagedOpenWikiDir(project.id) : undefined
+    const openwikiBlock = project?.rootDir
+      ? openWikiPromptBlock(project.rootDir, { maxChars: 650, now: Date.now(), managedDir })
+      : ''
     if (project) {
       const projChunks = []
       let used = 0
@@ -579,16 +1051,18 @@ export function install(rt) {
         projChunks.push(line)
         used += line.length
       }
+      const docBudget = openwikiBlock ? Math.max(0, MAX_PROJECT_PROMPT - 650) : MAX_PROJECT_PROMPT
       for (const docKey of WIKI_DOC_KEYS) {
-        if (used >= MAX_PROJECT_PROMPT) break
+        if (used >= docBudget) break
         const raw = readTextSync(join(projectsDir, project.id, `${docKey}.md`)).trim()
         if (!raw) continue
-        const remain = MAX_PROJECT_PROMPT - used
+        const remain = docBudget - used
         const excerpt = clip(raw, Math.min(remain, 650))
         projChunks.push(`### ${DOC_LABELS[docKey]}\n${excerpt}`)
         used += excerpt.length
       }
       if (projChunks.length > 0) sections.push(projChunks.join('\n'))
+      if (openwikiBlock) sections.push(openwikiBlock)
     }
 
     const scopeKeys = new Set(['global'])
@@ -614,6 +1088,162 @@ export function install(rt) {
     else frozenBlocks.clear()
   }
 
+  async function wikiSweep({ now = Date.now(), maxAgeMs } = {}) {
+    const ageMs = Number.isFinite(maxAgeMs) ? maxAgeMs : localRetentionPolicy(rt.config).wikiJournalMs
+    if (!(ageMs > 0)) return { skipped: true, journalRemoved: 0, proposalsRemoved: 0 }
+    return serialized(async () => {
+      let journalRemoved = 0
+      const raw = await readFile(journalPath, 'utf8').catch(() => '')
+      if (raw.trim() !== '') {
+        const kept = []
+        for (const line of raw.split('\n')) {
+          if (line.trim() === '') continue
+          let expired = false
+          try {
+            const entry = JSON.parse(line)
+            const at = Number.isFinite(entry?.at) ? entry.at : 0
+            expired = at > 0 && now - at >= ageMs
+          } catch {
+            // Keep malformed lines instead of silently dropping user history.
+          }
+          if (expired) journalRemoved += 1
+          else kept.push(line)
+        }
+        if (journalRemoved > 0) {
+          await writeTextAtomic(journalPath, rootDir, kept.length > 0 ? `${kept.join('\n')}\n` : '')
+        }
+      }
+      const proposals = await readProposals()
+      const keptProposals = []
+      let proposalsRemoved = 0
+      for (const proposal of proposals) {
+        const settled = proposal?.status === 'approved' || proposal?.status === 'rejected'
+        const at = Number.isFinite(proposal?.settledAt) ? proposal.settledAt : (Number.isFinite(proposal?.createdAt) ? proposal.createdAt : 0)
+        if (settled && at > 0 && now - at >= ageMs) {
+          proposalsRemoved += 1
+          continue
+        }
+        keptProposals.push(proposal)
+      }
+      if (proposalsRemoved > 0) {
+        await writeJsonAtomic(proposalsPath, rootDir, { items: keptProposals })
+      }
+      return { journalRemoved, proposalsRemoved }
+    })
+  }
+
+  // Register native DSH Bot tools so ordinary non-private, non-outsider Bots can
+  // query Living Wiki / OpenWiki on demand and propose updates instead of relying
+  // only on truncated prompt excerpts.
+  if (Array.isArray(rt.teamTools)) {
+    const callerAllowed = (exec) => {
+      const sessionId = exec?.agent?.id
+      const selfId = sessionId ? (rt.selfOf?.(sessionId) ?? sessionId) : ''
+      const bot = selfId ? (rt.botOf?.(selfId) ?? rt.state?.bots?.[selfId]) : undefined
+      if (!bot || isPrivateBot(bot) || bot.ephemeral?.outsider === true) return { ok: false, sessionId }
+      return { ok: true, sessionId, bot }
+    }
+    const resolveCallerProject = (sessionId, explicitProjectId) => {
+      if (typeof explicitProjectId === 'string' && explicitProjectId.trim() !== '') {
+        return rt.projectGet?.(explicitProjectId.trim())
+      }
+      return sessionId ? rt.projectForSession?.(sessionId) : undefined
+    }
+
+    rt.teamTools.push(defineTool({
+      name: 'wiki_search',
+      description: 'Search the centralized Living Wiki, OpenWiki (repo or DS Bot managed OKF pages), and explicit exclusions.',
+      parameters: {
+        query: { type: 'string', required: true, description: 'Search text' },
+        project_id: { type: 'string', description: 'Optional project ID; omit to search all projects and personal memory' },
+      },
+      output: TOOL_OUTPUT,
+      async execute(args, exec) {
+        const caller = callerAllowed(exec)
+        if (!caller.ok) return 'Wiki tools are disabled for private or outsider Bots.'
+        const res = await wikiSearch({
+          query: String(args.query ?? ''),
+          projectId: typeof args.project_id === 'string' && args.project_id.trim() ? args.project_id.trim() : undefined,
+        })
+        const hits = Array.isArray(res?.hits) ? res.hits.slice(0, 20) : []
+        return hits.length > 0 ? JSON.stringify(hits, null, 2) : 'No matching Wiki or OpenWiki entries found.'
+      },
+    }))
+
+    rt.teamTools.push(defineTool({
+      name: 'wiki_read',
+      description: 'Read a Living Wiki document (personal, project vision/architecture/decisions/known-issues), a project OpenWiki page, or a personal OpenWiki page.',
+      parameters: {
+        scope: { type: 'string', enum: ['personal', 'project', 'openwiki', 'openwiki-personal'], required: true },
+        doc_key: { type: 'string', description: 'Doc key (vision|architecture|decisions|known-issues) or relative .md path for OpenWiki scopes' },
+        project_id: { type: 'string', description: 'Optional project ID; defaults to the current session project' },
+      },
+      output: TOOL_OUTPUT,
+      async execute(args, exec) {
+        const caller = callerAllowed(exec)
+        if (!caller.ok) return 'Wiki tools are disabled for private or outsider Bots.'
+        const scope = args.scope
+        if (scope === 'personal' || scope === 'openwiki-personal') {
+          const doc = await wikiReadDoc({ scope, docKey: args.doc_key })
+          return doc?.content ? clip(doc.content, 8_000) : '(empty document)'
+        }
+        const project = resolveCallerProject(caller.sessionId, args.project_id)
+        if (!project) return 'No project is linked to this session. Pass project_id explicitly.'
+        const doc = await wikiReadDoc({ scope, projectId: project.id, docKey: String(args.doc_key ?? '') })
+        return doc?.content ? clip(doc.content, 8_000) : '(empty document)'
+      },
+    }))
+
+    rt.teamTools.push(defineTool({
+      name: 'openwiki_status',
+      description: 'Check OpenWiki status for the current project (or specified project), including CLI availability, repo vs managed source, page list, and stale pages.',
+      parameters: {
+        project_id: { type: 'string', description: 'Optional project ID; defaults to the current session project' },
+      },
+      output: TOOL_OUTPUT,
+      async execute(args, exec) {
+        const caller = callerAllowed(exec)
+        if (!caller.ok) return 'OpenWiki tools are disabled for private or outsider Bots.'
+        const project = resolveCallerProject(caller.sessionId, args.project_id)
+        const env = await wikiOpenWikiScan({ refresh: false })
+        if (!project) return JSON.stringify({ env, project: null }, null, 2)
+        const cfgMap = await readOpenWikiConfig()
+        return JSON.stringify({
+          project: { id: project.id, name: project.name },
+          openwiki: buildOpenWikiView(project, cfgMap[project.id] ?? {}),
+          env,
+        }, null, 2)
+      },
+    }))
+
+    rt.teamTools.push(defineTool({
+      name: 'wiki_propose',
+      description: 'Submit a reviewable update proposal to a project Living Wiki document (never edits the project repository directly).',
+      parameters: {
+        doc_key: { type: 'string', enum: ['vision', 'architecture', 'decisions', 'known-issues'], required: true },
+        title: { type: 'string', required: true, description: 'Short heading for the proposed section' },
+        content: { type: 'string', required: true, description: 'Markdown content to append if approved' },
+        reason: { type: 'string', description: 'Brief rationale for this proposal' },
+        project_id: { type: 'string', description: 'Optional project ID; defaults to the current session project' },
+      },
+      output: TOOL_OUTPUT,
+      async execute(args, exec) {
+        const caller = callerAllowed(exec)
+        if (!caller.ok) return 'Wiki tools are disabled for private or outsider Bots.'
+        const project = resolveCallerProject(caller.sessionId, args.project_id)
+        if (!project) return 'No project is linked to this session. Pass project_id explicitly.'
+        const res = await wikiPropose({
+          projectId: project.id,
+          docKey: args.doc_key,
+          title: args.title,
+          proposedAppend: args.content,
+          reason: args.reason ?? `Proposed by ${caller.bot?.name || caller.sessionId}`,
+        })
+        return `Submitted Living Wiki proposal ${res.proposal.id} for ${project.name} / ${args.doc_key}.`
+      },
+    }))
+  }
+
   Object.assign(rt, {
     wikiState,
     wikiReadDoc,
@@ -629,5 +1259,11 @@ export function install(rt) {
     wikiAnswerProposal,
     wikiPromptBlock,
     wikiClearCache,
+    wikiSweep,
+    wikiManagedOpenWikiDir,
+    wikiOpenWikiScan,
+    wikiOpenWikiSetConfig,
+    wikiOpenWikiSync,
+    wikiImportPersonalOpenWiki,
   })
 }
