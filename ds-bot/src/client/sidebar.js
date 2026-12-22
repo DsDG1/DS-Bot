@@ -824,6 +824,8 @@ export function TeamSidebar(props) {
   const sectionFolds = useUi(value => value.sectionFolds)
   const inboxOpen = useUi(value => value.inbox === true)
   const envisagerOpen = useUi(value => value.envisager === true)
+  const [tempOpen, setTempOpen] = useState(false)
+  const [archivedOpen, setArchivedOpen] = useState(false)
   props.useRegistry(value => value)
   const frameSnap = props.useFrame ? props.useFrame(value => value) : { viewport: typeof window === 'undefined' ? 0 : window.innerWidth, sidebarWidth: FALLBACK_SIDEBAR_WIDTH, collapsedWidth: 0 }
   const pref = props.useSidebarPref ? props.useSidebarPref(value => value) : 'open'
@@ -863,13 +865,33 @@ export function TeamSidebar(props) {
     }) : sections
   }, [roster.sections, sectionFolds])
   const sectionSet = useMemo(() => new Set(sections.map(sec => sec.id)), [sections])
+  const isEphemeralBotEntry = entry => entry.kind === 'bot'
+    && !entry.item.hidden
+    && !isMainOf(roster, entry.item.id)
+    && roster.persistentBotId !== entry.item.id
+    && Boolean(entry.item.ephemeral)
+  const isArchivedRoomEntry = entry => entry.kind === 'room'
+    && !entry.item.hidden
+    && Boolean(entry.item.archivedAt)
+  const ephemeralBotEntries = useMemo(
+    () => order.filter(isEphemeralBotEntry),
+    [order, roster],
+  )
+  const archivedRoomEntries = useMemo(
+    () => order.filter(isArchivedRoomEntry),
+    [order],
+  )
+  const activeOrder = useMemo(
+    () => order.filter(entry => !isEphemeralBotEntry(entry) && !isArchivedRoomEntry(entry)),
+    [order, roster],
+  )
   const ungrouped = useMemo(
-    () => order.filter(entry => !entry.item.sectionId || !sectionSet.has(entry.item.sectionId)),
-    [order, sectionSet],
+    () => activeOrder.filter(entry => !entry.item.sectionId || !sectionSet.has(entry.item.sectionId)),
+    [activeOrder, sectionSet],
   )
   const entriesBySection = useMemo(() => {
     const map = new Map()
-    for (const entry of order) {
+    for (const entry of activeOrder) {
       const secId = entry.item.sectionId
       if (!secId || !sectionSet.has(secId)) continue
       let list = map.get(secId)
@@ -877,7 +899,7 @@ export function TeamSidebar(props) {
       list.push(entry)
     }
     return map
-  }, [order, sectionSet])
+  }, [activeOrder, sectionSet])
   const main = roster.byId[roster.mainBotId]
   // In wide mode, section expand/collapse animates via CSS grid-template-rows; only
   // reorder/membership changes (and rail fold switches, which mount/unmount rows) glide.
@@ -1705,7 +1727,35 @@ export function TeamSidebar(props) {
         onDragOverSec,
         onDropSec,
         onKeyDownSec,
-      }))),
+      })),
+      wideContent && ephemeralBotEntries.length > 0 ? h('div', { className: 'bt-sec', 'data-collapsed': !tempOpen || undefined },
+        h('div', { className: 'bt-sec-head-row' },
+          h('button', {
+            type: 'button',
+            className: 'bt-sec-head',
+            'aria-expanded': tempOpen,
+            onClick: () => setTempOpen(prev => !prev),
+          },
+          h('span', { className: 'bt-sec-chev', 'aria-hidden': true }, h(ChevronRightIcon)),
+          h('span', { className: 'bt-sec-name' }, t('Temporary Bots')),
+          h('span', { className: 'bt-sec-count' }, String(ephemeralBotEntries.length)))),
+        tempOpen ? h('div', { className: 'bt-sec-body' },
+          h('div', { className: 'bt-sec-inner' },
+            ephemeralBotEntries.map(entry => renderSidebarEntry(entry, rowProps, markedUnread, null)))) : null) : null,
+      wideContent && archivedRoomEntries.length > 0 ? h('div', { className: 'bt-sec', 'data-collapsed': !archivedOpen || undefined },
+        h('div', { className: 'bt-sec-head-row' },
+          h('button', {
+            type: 'button',
+            className: 'bt-sec-head',
+            'aria-expanded': archivedOpen,
+            onClick: () => setArchivedOpen(prev => !prev),
+          },
+          h('span', { className: 'bt-sec-chev', 'aria-hidden': true }, h(ChevronRightIcon)),
+          h('span', { className: 'bt-sec-name' }, t('Archived groups')),
+          h('span', { className: 'bt-sec-count' }, String(archivedRoomEntries.length)))),
+        archivedOpen ? h('div', { className: 'bt-sec-body' },
+          h('div', { className: 'bt-sec-inner' },
+            archivedRoomEntries.map(entry => renderSidebarEntry(entry, rowProps, markedUnread, null)))) : null) : null),
     foot)
   const hideTitleToggle = props.hideTitleToggle === true
   return h(Fragment, null,

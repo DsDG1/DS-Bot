@@ -4818,3 +4818,12 @@ const ENVISAGER_DE = {
   "Go wide for unexpected, creative product directions.": "Entdecke unerwartete, kreative Produktrichtungen."
 }
 Object.assign(DE, ENVISAGER_DE)
+
+const EPHEMERAL_DE = {
+  "Temporary Bots": "Temporäre Bots",
+  "Archived groups": "Archivierte Gruppen",
+  "Wrap up & archive": "Abschließen & archivieren",
+  "Archive group": "Gruppe archivieren",
+  "Restore group": "Gruppe wiederherstellen"
+}
+Object.assign(DE, EPHEMERAL_DE)

@@ -102,6 +102,16 @@ docker compose up -d
 - 桌面端同步：`ds-bot/src/client/inbox.js` 复用既有跨包白名单重导出 `EnvisagerPane` / `ENVISAGER_CSS`，`app/ui/src/overlays-lazy.js` 以 `lazyOverlay` 按需加载并动态安装 `ENVISAGER_CSS`（未扩充 `cross-package-boundary` 白名单）。
 - 测试：`ds-bot/test/envisager.test.js`。
 
+### 5. 临时工完整闭环（Ephemeral Agents）
+
+- 任务级临时契约：`bot.ephemeral`（`{ roomId, goalId, role, createdFor, recycleOnComplete, worktreePath, worktreeBranch, worktreeBaseDir }`）与 `room.ephemeral`（`{ source, treeId, archiveOnComplete }`）以及 `room.archivedAt`。将临时 Bot 设为持久 Bot 时自动清除 `ephemeral`。
+- 隔离 Git Worktree：`ds-bot/src/host/ephemeral-worktree.js` 支持为并行修改代码的临时工在 `<home>/worktrees/` 创建独立分支 `ephemeral/<slug>-<id>`；清理时仅移除干净工作区，保留有未提交改动的工作区并采用安全 `git branch -d`。
+- 结项自动流水线：`ds-bot/src/host/ephemeral-lifecycle.js` 监听 `goals.js` 的 `action === 'complete'`（仅对临时项目群或绑定了临时工的群生效），自动执行：① 辅助模型提炼经验写入 `<home>/ephemeral/lessons.md` 并将失败尝试送入 Envisager 负面排除库；② 清理干净 worktree 并立即调用 `rt.recycleBot` 回收专属临时工（遇瞬时 `busy` 重试，遇其它保护原因则降级留给 72h 回收）；③ 归档临时项目群并写入 `<home>/ephemeral/reports/` 结项报告。
+- 工具与派发联动：`create_bot` 新增 `ephemeral`、`ephemeral_room`、`ephemeral_role`、`recycle_on_complete`、`isolated_worktree` 参数；Envisager `goal` 派发创建的临时项目群与自动招募助手自动附带临时契约。
+- 路由：`registerChannelRoutes('ephemeral', ephemeralRoutes(rt))` 注册 `ephemeral-wrap-up`、`ephemeral-archive-room`、`ephemeral-reports`，并同步加入 `remote-endpoints.js` 与 `browser-endpoints.js`。
+- 前端瘦身：`sidebar.js` 将非主、非持久的临时工收进默认折叠的「临时工」抽屉，将已归档群收进默认折叠的「已归档群聊」抽屉；`context-menu.js` 群聊右键新增「结项并归档」「归档群聊」「取消归档」。
+- 测试：`ds-bot/test/ephemeral-lifecycle.test.js`。
+
 ## 登录实现方式与上游风险
 
 该功能通过包装 DSH 的 `ctx.connection` 服务方法实现，没有修改 `/usr/local/lib/node_modules` 下的 DSH 文件：
@@ -147,6 +157,7 @@ docker compose up -d
    - `ds-bot/src/host/bot-retention.js`、`recycle-policy.js`，以及 `store.js`、`roster.js`、`channel.js` 中的保留策略接线
    - `ds-bot/src/host/envisager.js`、`envisager-context.js`、`envisager-prompt.js`、`ds-bot/test/envisager.test.js`，以及 `ds-bot/index.js`、`channel.js`、`remote-endpoints.js`、`browser-endpoints.js` 中的 Envisager 接线
    - `ds-bot/src/client/envisager.js`、`envisager-entry.js`，以及 `team-core/store.js`、`team-core/actions.js`、`sidebar.js`、`overlays.js`、`client/index.js`、`app/ui/src/overlays-lazy.js` 和六种语言文案中的 Envisager 接线
+   - `ds-bot/src/host/ephemeral-worktree.js`、`ephemeral-lifecycle.js`、`ds-bot/test/ephemeral-lifecycle.test.js`，以及 `roster.js`、`tools.js`、`goals.js`、`sidebar.js`、`context-menu.js` 中的临时工闭环接线
    - `ds-bot/src/client/kept-private.js` 中的 `RecycleBinSection`、Settings/Bot Settings 接线和六种语言文案
    - `app/ui/src/settings-pages-lazy.js`：`RecycleBinSection` 的 lazy export
    - `docker/.env.example`：账号和保留期环境变量注释

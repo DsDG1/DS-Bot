@@ -46,7 +46,7 @@ __export(zh_exports, {
   LOCAL_AGENT_HOST_ERRORS: () => LOCAL_AGENT_HOST_ERRORS,
   ZH: () => ZH
 });
-var ZH, HOST_ERRORS, LOCAL_AGENT_HOST_ERRORS, HOST_ZH, ENVISAGER_ZH;
+var ZH, HOST_ERRORS, LOCAL_AGENT_HOST_ERRORS, HOST_ZH, ENVISAGER_ZH, EPHEMERAL_ZH;
 var init_zh = __esm({
   "src/client/locales/zh.js"() {
     ZH = {
@@ -4291,6 +4291,14 @@ var init_zh = __esm({
       "Go wide for unexpected, creative product directions.": "加大发散度，探索意想不到的创意方向。"
     };
     Object.assign(ZH, ENVISAGER_ZH);
+    EPHEMERAL_ZH = {
+      "Temporary Bots": "临时工",
+      "Archived groups": "已归档群聊",
+      "Wrap up & archive": "结项并归档",
+      "Archive group": "归档群聊",
+      "Restore group": "取消归档"
+    };
+    Object.assign(ZH, EPHEMERAL_ZH);
   }
 });
 
@@ -4438,7 +4446,7 @@ __export(ja_exports, {
   HOST_ERRORS_JA: () => HOST_ERRORS_JA,
   JA: () => JA
 });
-var JA, HOST_ERRORS_JA, DSH_JA, ENVISAGER_JA;
+var JA, HOST_ERRORS_JA, DSH_JA, ENVISAGER_JA, EPHEMERAL_JA;
 var init_ja = __esm({
   "src/client/locales/ja.js"() {
     JA = {
@@ -9220,6 +9228,14 @@ var init_ja = __esm({
       "Go wide for unexpected, creative product directions.": "発想を広げ、思いがけない方向性を探ります。"
     };
     Object.assign(JA, ENVISAGER_JA);
+    EPHEMERAL_JA = {
+      "Temporary Bots": "一時 Bot",
+      "Archived groups": "アーカイブ済みグループ",
+      "Wrap up & archive": "完了してアーカイブ",
+      "Archive group": "グループをアーカイブ",
+      "Restore group": "アーカイブ解除"
+    };
+    Object.assign(JA, EPHEMERAL_JA);
   }
 });
 
@@ -9230,7 +9246,7 @@ __export(ko_exports, {
   HOST_ERRORS_KO: () => HOST_ERRORS_KO,
   KO: () => KO
 });
-var KO, HOST_ERRORS_KO, DSH_KO, ENVISAGER_KO;
+var KO, HOST_ERRORS_KO, DSH_KO, ENVISAGER_KO, EPHEMERAL_KO;
 var init_ko = __esm({
   "src/client/locales/ko.js"() {
     KO = {
@@ -14057,6 +14073,14 @@ var init_ko = __esm({
       "Go wide for unexpected, creative product directions.": "예상치 못한 창의적인 방향을 폭넓게 탐색합니다."
     };
     Object.assign(KO, ENVISAGER_KO);
+    EPHEMERAL_KO = {
+      "Temporary Bots": "임시 봇",
+      "Archived groups": "보관된 그룹",
+      "Wrap up & archive": "마무리 및 보관",
+      "Archive group": "그룹 보관",
+      "Restore group": "보관 해제"
+    };
+    Object.assign(KO, EPHEMERAL_KO);
   }
 });
 
@@ -14067,7 +14091,7 @@ __export(es_exports, {
   ES: () => ES,
   HOST_ERRORS_ES: () => HOST_ERRORS_ES
 });
-var ES, HOST_ERRORS_ES, DSH_ES, ENVISAGER_ES;
+var ES, HOST_ERRORS_ES, DSH_ES, ENVISAGER_ES, EPHEMERAL_ES;
 var init_es = __esm({
   "src/client/locales/es.js"() {
     ES = {
@@ -18894,6 +18918,14 @@ var init_es = __esm({
       "Go wide for unexpected, creative product directions.": "Explora direcciones creativas e inesperadas."
     };
     Object.assign(ES, ENVISAGER_ES);
+    EPHEMERAL_ES = {
+      "Temporary Bots": "Bots temporales",
+      "Archived groups": "Grupos archivados",
+      "Wrap up & archive": "Cerrar y archivar",
+      "Archive group": "Archivar grupo",
+      "Restore group": "Restaurar grupo"
+    };
+    Object.assign(ES, EPHEMERAL_ES);
   }
 });
 
@@ -18904,7 +18936,7 @@ __export(fr_exports, {
   FR: () => FR,
   HOST_ERRORS_FR: () => HOST_ERRORS_FR
 });
-var FR, HOST_ERRORS_FR, DSH_FR, ENVISAGER_FR;
+var FR, HOST_ERRORS_FR, DSH_FR, ENVISAGER_FR, EPHEMERAL_FR;
 var init_fr = __esm({
   "src/client/locales/fr.js"() {
     FR = {
@@ -23686,6 +23718,14 @@ var init_fr = __esm({
       "Go wide for unexpected, creative product directions.": "Explorez des pistes créatives et inattendues."
     };
     Object.assign(FR, ENVISAGER_FR);
+    EPHEMERAL_FR = {
+      "Temporary Bots": "Bots temporaires",
+      "Archived groups": "Groupes archivés",
+      "Wrap up & archive": "Clôturer et archiver",
+      "Archive group": "Archiver le groupe",
+      "Restore group": "Restaurer le groupe"
+    };
+    Object.assign(FR, EPHEMERAL_FR);
   }
 });
 
@@ -23696,7 +23736,7 @@ __export(de_exports, {
   DSH_DE: () => DSH_DE,
   HOST_ERRORS_DE: () => HOST_ERRORS_DE
 });
-var DE, HOST_ERRORS_DE, DSH_DE, ENVISAGER_DE;
+var DE, HOST_ERRORS_DE, DSH_DE, ENVISAGER_DE, EPHEMERAL_DE;
 var init_de = __esm({
   "src/client/locales/de.js"() {
     DE = {
@@ -28523,6 +28563,14 @@ var init_de = __esm({
       "Go wide for unexpected, creative product directions.": "Entdecke unerwartete, kreative Produktrichtungen."
     };
     Object.assign(DE, ENVISAGER_DE);
+    EPHEMERAL_DE = {
+      "Temporary Bots": "Temporäre Bots",
+      "Archived groups": "Archivierte Gruppen",
+      "Wrap up & archive": "Abschließen & archivieren",
+      "Archive group": "Gruppe archivieren",
+      "Restore group": "Gruppe wiederherstellen"
+    };
+    Object.assign(DE, EPHEMERAL_DE);
   }
 });
 
@@ -41809,6 +41857,8 @@ function teamActions({ call: call2, after, partFor, roster, ui, live: live2, car
     pluginsList: (refresh = false) => call2("plugins-list", { refresh }),
     pluginsCatalogRefresh: () => call2("plugins-catalog-refresh", {}),
     envisagerDispatch: (payload) => after(call2("envisager-dispatch", payload)),
+    wrapUpRoom: (roomId, options = {}) => after(call2("ephemeral-wrap-up", { roomId, ...options })),
+    setRoomArchived: (roomId, archived) => after(call2("ephemeral-archive-room", { roomId, archived: archived !== false })),
     pluginsInstall: (body) => after(call2("plugins-install", body)),
     pluginsToggle: (id, enabled) => after(call2("plugins-toggle", { id, enabled })),
     pluginsRemove: (id) => after(call2("plugins-remove", { id })),
@@ -85489,6 +85539,8 @@ function TeamSidebar(props) {
   const sectionFolds = useUi((value) => value.sectionFolds);
   const inboxOpen = useUi((value) => value.inbox === true);
   const envisagerOpen = useUi((value) => value.envisager === true);
+  const [tempOpen, setTempOpen] = (0, import_react70.useState)(false);
+  const [archivedOpen, setArchivedOpen] = (0, import_react70.useState)(false);
   props.useRegistry((value) => value);
   const frameSnap = props.useFrame ? props.useFrame((value) => value) : { viewport: typeof window === "undefined" ? 0 : window.innerWidth, sidebarWidth: FALLBACK_SIDEBAR_WIDTH, collapsedWidth: 0 };
   const pref = props.useSidebarPref ? props.useSidebarPref((value) => value) : "open";
@@ -85526,13 +85578,27 @@ function TeamSidebar(props) {
     }) : sections2;
   }, [roster.sections, sectionFolds]);
   const sectionSet = (0, import_react70.useMemo)(() => new Set(sections.map((sec) => sec.id)), [sections]);
+  const isEphemeralBotEntry = (entry) => entry.kind === "bot" && !entry.item.hidden && !isMainOf(roster, entry.item.id) && roster.persistentBotId !== entry.item.id && Boolean(entry.item.ephemeral);
+  const isArchivedRoomEntry = (entry) => entry.kind === "room" && !entry.item.hidden && Boolean(entry.item.archivedAt);
+  const ephemeralBotEntries = (0, import_react70.useMemo)(
+    () => order.filter(isEphemeralBotEntry),
+    [order, roster]
+  );
+  const archivedRoomEntries = (0, import_react70.useMemo)(
+    () => order.filter(isArchivedRoomEntry),
+    [order]
+  );
+  const activeOrder = (0, import_react70.useMemo)(
+    () => order.filter((entry) => !isEphemeralBotEntry(entry) && !isArchivedRoomEntry(entry)),
+    [order, roster]
+  );
   const ungrouped = (0, import_react70.useMemo)(
-    () => order.filter((entry) => !entry.item.sectionId || !sectionSet.has(entry.item.sectionId)),
-    [order, sectionSet]
+    () => activeOrder.filter((entry) => !entry.item.sectionId || !sectionSet.has(entry.item.sectionId)),
+    [activeOrder, sectionSet]
   );
   const entriesBySection = (0, import_react70.useMemo)(() => {
     const map = /* @__PURE__ */ new Map();
-    for (const entry of order) {
+    for (const entry of activeOrder) {
       const secId = entry.item.sectionId;
       if (!secId || !sectionSet.has(secId)) continue;
       let list = map.get(secId);
@@ -85543,7 +85609,7 @@ function TeamSidebar(props) {
       list.push(entry);
     }
     return map;
-  }, [order, sectionSet]);
+  }, [activeOrder, sectionSet]);
   const main = roster.byId[roster.mainBotId];
   const glideKey = (0, import_react70.useMemo)(
     () => `${sections.map((s) => wideContent ? s.id : `${s.id}:${s.collapsed ? 1 : 0}`).join(",")}|${order.map((entry) => `${entry.item.id}:${entry.item.sectionId ?? ""}`).join(",")}`,
@@ -86324,7 +86390,65 @@ function TeamSidebar(props) {
         onDragOverSec,
         onDropSec,
         onKeyDownSec
-      }))
+      })),
+      wideContent && ephemeralBotEntries.length > 0 ? (0, import_react70.createElement)(
+        "div",
+        { className: "bt-sec", "data-collapsed": !tempOpen || void 0 },
+        (0, import_react70.createElement)(
+          "div",
+          { className: "bt-sec-head-row" },
+          (0, import_react70.createElement)(
+            "button",
+            {
+              type: "button",
+              className: "bt-sec-head",
+              "aria-expanded": tempOpen,
+              onClick: () => setTempOpen((prev) => !prev)
+            },
+            (0, import_react70.createElement)("span", { className: "bt-sec-chev", "aria-hidden": true }, (0, import_react70.createElement)(ChevronRightIcon)),
+            (0, import_react70.createElement)("span", { className: "bt-sec-name" }, t("Temporary Bots")),
+            (0, import_react70.createElement)("span", { className: "bt-sec-count" }, String(ephemeralBotEntries.length))
+          )
+        ),
+        tempOpen ? (0, import_react70.createElement)(
+          "div",
+          { className: "bt-sec-body" },
+          (0, import_react70.createElement)(
+            "div",
+            { className: "bt-sec-inner" },
+            ephemeralBotEntries.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread, null))
+          )
+        ) : null
+      ) : null,
+      wideContent && archivedRoomEntries.length > 0 ? (0, import_react70.createElement)(
+        "div",
+        { className: "bt-sec", "data-collapsed": !archivedOpen || void 0 },
+        (0, import_react70.createElement)(
+          "div",
+          { className: "bt-sec-head-row" },
+          (0, import_react70.createElement)(
+            "button",
+            {
+              type: "button",
+              className: "bt-sec-head",
+              "aria-expanded": archivedOpen,
+              onClick: () => setArchivedOpen((prev) => !prev)
+            },
+            (0, import_react70.createElement)("span", { className: "bt-sec-chev", "aria-hidden": true }, (0, import_react70.createElement)(ChevronRightIcon)),
+            (0, import_react70.createElement)("span", { className: "bt-sec-name" }, t("Archived groups")),
+            (0, import_react70.createElement)("span", { className: "bt-sec-count" }, String(archivedRoomEntries.length))
+          )
+        ),
+        archivedOpen ? (0, import_react70.createElement)(
+          "div",
+          { className: "bt-sec-body" },
+          (0, import_react70.createElement)(
+            "div",
+            { className: "bt-sec-inner" },
+            archivedRoomEntries.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread, null))
+          )
+        ) : null
+      ) : null
     ),
     foot
   );
@@ -121509,6 +121633,9 @@ function ContextMenu({ menu, roster, actions, useWork, useSessions, leaving = fa
       bot ? [t("Edit Bot"), GearIcon, () => actions.openSettings("bots", bot.id)] : null,
       room2 ? [t("Group settings"), GearIcon, () => actions.openSettings("groups", room2.id)] : null,
       room2 ? [t("Rename group"), PencilIcon, () => actions.renameBot(room2.id)] : null,
+      room2 && !room2.archivedAt && typeof actions.wrapUpRoom === "function" ? [t("Wrap up & archive"), ArchiveIcon, () => actions.wrapUpRoom(room2.id)] : null,
+      room2 && !room2.archivedAt && typeof actions.setRoomArchived === "function" ? [t("Archive group"), ArchiveIcon, () => actions.setRoomArchived(room2.id, true)] : null,
+      room2 && room2.archivedAt && typeof actions.setRoomArchived === "function" ? [t("Restore group"), ArchiveIcon, () => actions.setRoomArchived(room2.id, false)] : null,
       bot && !isPrivate ? [t("Duplicate"), DuplicateIcon, async () => {
         const copy2 = await actions.duplicateBot(bot.id);
         actions.openSession(copy2.id);

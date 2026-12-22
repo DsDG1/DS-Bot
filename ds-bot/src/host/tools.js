@@ -1486,6 +1486,11 @@ export function install(rt) {
       work_dir: WORK_DIR_PARAM,
       section: SECTION_PARAM,
       avatar: AVATAR_PARAM,
+      ephemeral: { type: 'boolean', description: 'Mark this Bot as a task-scoped temporary worker that collapses in the sidebar and recycles automatically when its group Goal finishes.' },
+      ephemeral_room: { type: 'string', description: 'Group chat name or id this temporary worker belongs to (defaults to the current group chat when called inside a group).' },
+      ephemeral_role: { type: 'string', description: 'Temporary role such as "executor", "verifier", or "researcher". Keep executors and verifiers separate.' },
+      recycle_on_complete: { type: 'boolean', description: 'Recycle this temporary Bot automatically when its group Goal completes (default true).' },
+      isolated_worktree: { type: 'boolean', description: 'Create an isolated git worktree branch from work_dir for this temporary worker so parallel edits do not collide.' },
     },
     output,
     async execute(args, exec) {
@@ -1495,13 +1500,32 @@ export function install(rt) {
       if (badRole) return `Could not create the Bot: ${badRole}`
       try {
         const avatar = args.avatar ? await readPhoto(args.avatar, exec) : undefined
-        const workDir = args.work_dir ? await rt.cleanWorkDir(args.work_dir) : undefined
+        let workDir = args.work_dir ? await rt.cleanWorkDir(args.work_dir) : undefined
         const name = String(args.name ?? '').trim()
         await rt.approveFolder(exec, { path: workDir, who: { en: `the new Bot ${name}`, zh: `新 Bot ${name} ` } })
+        let ephemeral
+        if (args.ephemeral === true) {
+          let roomId = rt.groupOwners?.get?.(exec.agent?.id)?.roomId
+          if (typeof args.ephemeral_room === 'string' && args.ephemeral_room.trim() !== '') {
+            const ref = args.ephemeral_room.trim()
+            roomId = rt.roomOf?.(ref)?.id ?? rt.findRooms?.(ref)?.[0]?.id ?? roomId
+          }
+          let worktreeMeta = {}
+          if (args.isolated_worktree === true && workDir && typeof rt.createEphemeralWorktree === 'function') {
+            worktreeMeta = await rt.createEphemeralWorktree({ baseDir: workDir, label: name })
+            workDir = worktreeMeta.worktreePath
+          }
+          ephemeral = {
+            ...(roomId ? { roomId } : {}),
+            ...(typeof args.ephemeral_role === 'string' && args.ephemeral_role.trim() !== '' ? { role: args.ephemeral_role.trim() } : {}),
+            recycleOnComplete: args.recycle_on_complete !== false,
+            ...worktreeMeta,
+          }
+        }
         const creator = callerBot(exec)
         const fallbackModels = [state.prefs.defaultBotModel, creator?.model]
-        const bot = await rt.createBot({ name: args.name, role: args.role, instructions: args.instructions, brief: args.brief, avatar: avatar === undefined ? undefined : { image: avatar }, model: args.model, fallbackModels, workDir, effort: args.effort, section: args.section, createdBy: creator?.id })
-        return `Created ${bot.name}${workDir ? `, working in ${workDir}` : ''}. It is greeting the user now.`
+        const bot = await rt.createBot({ name: args.name, role: args.role, instructions: args.instructions, brief: args.brief, avatar: avatar === undefined ? undefined : { image: avatar }, model: args.model, fallbackModels, workDir, effort: args.effort, section: args.section, createdBy: creator?.id, ...(ephemeral ? { ephemeral } : {}) })
+        return `Created ${bot.name}${workDir ? `, working in ${workDir}` : ''}${ephemeral ? ' (temporary worker)' : ''}. It is greeting the user now.`
       } catch (error) {
         return `Could not create the Bot: ${error.message}`
       }

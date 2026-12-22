@@ -118,6 +118,8 @@ export interface HostRuntime {
   archiveBotMemory: any
   /** @owner src/host/memory.js */
   archiveGroupMemory: any
+  /** @owner src/host/roster.js */
+  archiveRoom: any
   /** @owner src/host/privacy.js */
   archivesView: any
   /** @owner src/host/chat-index.js */
@@ -326,6 +328,8 @@ export interface HostRuntime {
   cleanExtraDirs: any
   /** @owner src/host/permissions.js */
   cleanRoomPermission: any
+  /** @owner src/host/ephemeral-lifecycle.js */
+  cleanupEphemeralWorktree: any
   /** @owner src/host/folders.js */
   cleanWorkDir: any
   /** @owner src/host/turns.js */
@@ -424,6 +428,8 @@ export interface HostRuntime {
   createBot: any
   /** @owner src/host/handoffs.js */
   createCall: any
+  /** @owner src/host/ephemeral-lifecycle.js */
+  createEphemeralWorktree: any
   /** @owner src/host/session-pool.js */
   createManagedSession: any
   /** @owner src/host/roster.js */
@@ -584,6 +590,8 @@ export interface HostRuntime {
   envisagerUnexclude: any
   /** @owner src/host/envisager.js */
   envisagerUpdateSynthesis: any
+  /** @owner src/host/ephemeral-lifecycle.js */
+  ephemeralReports: any
   /** @owner src/host/chat-index.js */
   eventsBackwards: any
   /** @owner src/host/session-pool.js */
@@ -1188,6 +1196,8 @@ export interface HostRuntime {
   onBotDelete: any
   /** @owner src/host/roster.js */
   onBotUpdate: any
+  /** @owner src/host/ephemeral-lifecycle.js */
+  onGoalCompleted: any
   /** @owner src/host/inbox.js */
   onInboxAdded: any
   /** @owner src/host/inbox.js */
@@ -1926,6 +1936,8 @@ export interface HostRuntime {
   uiLanguage: any
   /** @owner src/host/channel.js */
   uiLocale: any
+  /** @owner src/host/roster.js */
+  unarchiveRoom: any
   /** @owner src/host/turns.js */
   unblockBots: any
   /** @owner src/host/tasks.js */
@@ -2024,6 +2036,8 @@ export interface HostRuntime {
   workStateOf: any
   /** @owner src/host/turns.js */
   workView: any
+  /** @owner src/host/ephemeral-lifecycle.js */
+  wrapUpRoom: any
   /** @owner src/host/store.js */
   writeSegmentNote: any
   /** @owner src/host/xai-plan.js */

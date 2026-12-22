@@ -645,7 +645,51 @@ export function install(rt) {
     return holdName('bot', cleanName, () => buildBot(cleanName, options))
   }
 
-  async function buildBot(cleanName, { role = '', instructions = '', color, brief = '', createdBy, main = false, avatar, model, effort, workDir, agentPreset, extraDirs, copyOf, pickModel = false, section, sectionId, fallbackModels }) {
+  const cleanEphemeralBot = (raw) => {
+    if (raw === null || raw === undefined || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+    const clipStr = (value, max) => {
+      if (typeof value !== 'string') return undefined
+      const trimmed = value.trim().slice(0, max)
+      return trimmed === '' ? undefined : trimmed
+    }
+    const roomId = clipStr(raw.roomId, 120)
+    const goalId = clipStr(raw.goalId, 120)
+    const role = clipStr(raw.role, 60)
+    const createdFor = clipStr(raw.createdFor, 120)
+    const worktreePath = clipStr(raw.worktreePath, 500)
+    const worktreeBranch = clipStr(raw.worktreeBranch, 160)
+    const worktreeBaseDir = clipStr(raw.worktreeBaseDir, 500)
+    const recycleOnComplete = raw.recycleOnComplete !== false
+    return {
+      ...(roomId ? { roomId } : {}),
+      ...(goalId ? { goalId } : {}),
+      ...(role ? { role } : {}),
+      ...(createdFor ? { createdFor } : {}),
+      ...(worktreePath ? { worktreePath } : {}),
+      ...(worktreeBranch ? { worktreeBranch } : {}),
+      ...(worktreeBaseDir ? { worktreeBaseDir } : {}),
+      recycleOnComplete,
+    }
+  }
+
+  const cleanEphemeralRoom = (raw) => {
+    if (raw === null || raw === undefined || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+    const clipStr = (value, max) => {
+      if (typeof value !== 'string') return undefined
+      const trimmed = value.trim().slice(0, max)
+      return trimmed === '' ? undefined : trimmed
+    }
+    const source = clipStr(raw.source, 60)
+    const treeId = clipStr(raw.treeId, 120)
+    const archiveOnComplete = raw.archiveOnComplete !== false
+    return {
+      ...(source ? { source } : {}),
+      ...(treeId ? { treeId } : {}),
+      archiveOnComplete,
+    }
+  }
+
+  async function buildBot(cleanName, { role = '', instructions = '', color, brief = '', createdBy, main = false, avatar, model, effort, workDir, agentPreset, extraDirs, copyOf, pickModel = false, section, sectionId, fallbackModels, ephemeral }) {
     // A chosen preset is checked before the Session is made, so an unknown or broken
     // one leaves no half-made Bot behind. A create that names none (not even the
     // default, null) takes the user's preset for new Bots.
@@ -697,6 +741,7 @@ export function install(rt) {
       // census during the build must not count a Bot that does not exist yet, and a
       // creation that fails on the way cleans up instead of half-registering.
       const resolvedSecId = !main ? resolveSectionInput({ section, sectionId }) : undefined
+      const cleanEph = !main ? cleanEphemeralBot(ephemeral) : undefined
       state.bots[id] = {
         id,
         name: cleanName,
@@ -710,6 +755,7 @@ export function install(rt) {
         ...(dir ? { workDir: dir } : {}),
         ...(extras.length > 0 ? { extraDirs: extras } : {}),
         ...(resolvedSecId ? { sectionId: resolvedSecId } : {}),
+        ...(cleanEph ? { ephemeral: cleanEph } : {}),
         instructions: String(instructions).trim(),
         createdAt: Date.now(),
         lastActivityAt: Date.now(),
@@ -1093,8 +1139,19 @@ export function install(rt) {
     }
     if (flag === true) bot.private = true
     else if (flag === false) delete bot.private
+    if (patch.ephemeral !== undefined) {
+      if (patch.ephemeral === null) delete bot.ephemeral
+      else if (!bot.private && !rt.isMain(id)) {
+        const cleaned = cleanEphemeralBot(patch.ephemeral)
+        if (cleaned) bot.ephemeral = cleaned
+      }
+    }
     if (patch.autoRecycle !== undefined) bot.autoRecycle = patch.autoRecycle
-    if (patch.persistent === true) state.persistentBotId = id
+    if (patch.persistent === true) {
+      state.persistentBotId = id
+      // Promoting a temporary worker to persistent removes its ephemeral status.
+      delete bot.ephemeral
+    }
     retention.ensurePersistent()
     if (presetId !== undefined) {
       if (presetId === null) {
@@ -1638,7 +1695,7 @@ export function install(rt) {
   // member when it has one.
   const defaultAdmin = (members, createdBy) => (members.includes(createdBy) ? createdBy : members.find(rt.isMain) ?? null)
 
-  async function createRoom({ members: memberIds = [], name: roomName, avatar, notice, mode, admin, createdBy, section, sectionId } = {}) {
+  async function createRoom({ members: memberIds = [], name: roomName, avatar, notice, mode, admin, createdBy, section, sectionId, ephemeral } = {}) {
     const members = [...new Set(memberIds)].filter(id => liveBot(id))
     checkMembers(members)
     const custom = cleanRoomName(roomName ?? '')
@@ -1647,10 +1704,10 @@ export function install(rt) {
     if (mode !== undefined && !ROOM_MODES.includes(mode)) throw new Error(`Reply mode must be one of ${ROOM_MODES.join(', ')}`)
     if (section !== undefined || sectionId !== undefined) resolveSectionInput({ section, sectionId }, { allowCreate: false })
     const photo = cleanRoomAvatar(avatar)
-    return holdName('room', custom, () => buildRoom({ members, custom, avatar: photo, notice, mode, adminId, createdBy, section, sectionId }))
+    return holdName('room', custom, () => buildRoom({ members, custom, avatar: photo, notice, mode, adminId, createdBy, section, sectionId, ephemeral }))
   }
 
-  async function buildRoom({ members, custom, avatar, notice, mode, adminId, createdBy, section, sectionId }) {
+  async function buildRoom({ members, custom, avatar, notice, mode, adminId, createdBy, section, sectionId, ephemeral }) {
     const title = custom || autoRoomName(members)
     // The group's own Session only relays; like a member's it moves to a fresh part
     // in the group's folder once the group has one (parts.js).
@@ -1663,12 +1720,14 @@ export function install(rt) {
       const lead = adminId === null || live.includes(adminId) ? adminId : defaultAdmin(live, createdBy)
       const name = custom || autoRoomName(live)
       const resolvedSecId = resolveSectionInput({ section, sectionId })
+      const cleanEphRoom = cleanEphemeralRoom(ephemeral)
       const room = {
         id,
         name,
         ...(custom ? { named: true } : {}),
         ...(avatar ? { avatar } : {}),
         ...(resolvedSecId ? { sectionId: resolvedSecId } : {}),
+        ...(cleanEphRoom ? { ephemeral: cleanEphRoom } : {}),
         members: live,
         admin: lead,
         mode: mode ?? 'admin',
@@ -1833,6 +1892,24 @@ export function install(rt) {
     if (!room.named) room.name = autoRoomName(room.members)
     const title = room.name !== before ? room.name : undefined
     let sectionChange
+    if (patch.ephemeral !== undefined) {
+      if (patch.ephemeral === null) delete room.ephemeral
+      else {
+        const cleaned = cleanEphemeralRoom(patch.ephemeral)
+        if (cleaned) room.ephemeral = cleaned
+      }
+    }
+    if (patch.archivedAt !== undefined) {
+      if (patch.archivedAt === null) {
+        if (room.archivedAt !== undefined) {
+          delete room.archivedAt
+          changes.push('restored the group from archive')
+        }
+      } else if (Number.isFinite(patch.archivedAt) && patch.archivedAt > 0) {
+        if (room.archivedAt === undefined) changes.push('archived the group')
+        room.archivedAt = Math.trunc(patch.archivedAt)
+      }
+    }
     if (patch.section !== undefined || patch.sectionId !== undefined) {
       const nextSecId = resolveSectionInput({ section: patch.section, sectionId: patch.sectionId })
       if ((nextSecId ?? undefined) !== room.sectionId) {
@@ -2433,6 +2510,8 @@ export function install(rt) {
     agentPresetRows, agentPresetFits: presetFits, botPresetOf, resolveOwnedPreset, presetProblem,
     saveSection, reorderSections, reorderPinned, deleteSection, deleteEmptySection, sectionEntryCounts,
     roomBusy, autoRoomName, retitleRoom, createRoom, updateRoom, deleteRoom, deletingBots: deleting, deletingRooms,
+    archiveRoom: roomId => updateRoom(roomId, { archivedAt: Date.now() }),
+    unarchiveRoom: roomId => updateRoom(roomId, { archivedAt: null }),
     addRoomTodo, setRoomTodoDone, removeRoomTodo, clearDoneRoomTodos,
     setMain, deleteBot, bootstrap, releaseKickoff, greetingOut, holdKickoffAgain, clearSentKickoff, userWrote, userAnswered,
     ensurePersistentBot: retention.ensurePersistent,

@@ -4818,3 +4818,12 @@ const ENVISAGER_KO = {
   "Go wide for unexpected, creative product directions.": "예상치 못한 창의적인 방향을 폭넓게 탐색합니다."
 }
 Object.assign(KO, ENVISAGER_KO)
+
+const EPHEMERAL_KO = {
+  "Temporary Bots": "임시 봇",
+  "Archived groups": "보관된 그룹",
+  "Wrap up & archive": "마무리 및 보관",
+  "Archive group": "그룹 보관",
+  "Restore group": "보관 해제"
+}
+Object.assign(KO, EPHEMERAL_KO)

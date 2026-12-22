@@ -4244,3 +4244,12 @@ const ENVISAGER_ZH = {
   "Go wide for unexpected, creative product directions.": "加大发散度，探索意想不到的创意方向。"
 }
 Object.assign(ZH, ENVISAGER_ZH)
+
+const EPHEMERAL_ZH = {
+  "Temporary Bots": "临时工",
+  "Archived groups": "已归档群聊",
+  "Wrap up & archive": "结项并归档",
+  "Archive group": "归档群聊",
+  "Restore group": "取消归档"
+}
+Object.assign(ZH, EPHEMERAL_ZH)

@@ -4784,3 +4784,12 @@ const ENVISAGER_JA = {
   "Go wide for unexpected, creative product directions.": "発想を広げ、思いがけない方向性を探ります。"
 }
 Object.assign(JA, ENVISAGER_JA)
+
+const EPHEMERAL_JA = {
+  "Temporary Bots": "一時 Bot",
+  "Archived groups": "アーカイブ済みグループ",
+  "Wrap up & archive": "完了してアーカイブ",
+  "Archive group": "グループをアーカイブ",
+  "Restore group": "アーカイブ解除"
+}
+Object.assign(JA, EPHEMERAL_JA)

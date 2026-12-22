@@ -33,6 +33,8 @@ export const BROWSER_ALLOWED = new Set([
   'envisager-grow', 'envisager-reroll', 'envisager-exclude', 'envisager-unexclude',
   'envisager-save', 'envisager-synthesize', 'envisager-update-synthesis',
   'envisager-dispatch', 'envisager-delete',
+  // Ephemeral lifecycle and room archiving
+  'ephemeral-wrap-up', 'ephemeral-archive-room', 'ephemeral-reports',
   // Bot browser handoff controls
   'browser-frame', 'browser-takeover', 'browser-give-back', 'browser-stop',
 ])

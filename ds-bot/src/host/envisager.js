@@ -941,6 +941,7 @@ export function install(rt) {
         role: 'Temporary executor recruited for this wish',
         ...(helperModel ? { model: helperModel } : {}),
         ...(tree.scope?.workDir ? { workDir: tree.scope.workDir } : {}),
+        ephemeral: { role: 'executor', recycleOnComplete: true, createdFor: spec.title },
       })
       recruitedBotId = created?.id
       if (recruitedBotId) members.push(recruitedBotId)
@@ -949,7 +950,17 @@ export function install(rt) {
     if (members.length < 2) throw badRequest('Could not gather two Bots for the project group')
 
     const roomName = uniqueRoomName(rt, spec.title)
-    const room = await rt.createRoom({ members, admin: adminId, name: roomName })
+    const room = await rt.createRoom({
+      members,
+      admin: adminId,
+      name: roomName,
+      ephemeral: { source: 'envisager', treeId: tree.id, archiveOnComplete: true },
+    })
+    if (recruitedBotId && typeof rt.updateBot === 'function') {
+      await rt.updateBot(recruitedBotId, {
+        ephemeral: { roomId: room.id, role: 'executor', recycleOnComplete: true, createdFor: spec.title },
+      }).catch(() => {})
+    }
     if (tree.scope?.workDir) {
       await rt.updateRoom(room.id, { workDir: tree.scope.workDir })
     }

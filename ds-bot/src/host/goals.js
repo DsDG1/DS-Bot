@@ -459,7 +459,7 @@ const DUTY_DRAFT = [
   'Align with the user before you write it, following the goal-grill skill:',
   `1. Find the facts yourself (files, code, records) or use delegate_work for a specific question a member can answer. ${GOAL_FOLLOW_UP} Ask the user only for facts you cannot look up.`,
   '2. List the decisions only the user can make. Ask them in one message, numbered, each with your recommended answer, so the user can reply "as recommended". Skip this when nothing is open.',
-  '3. Then call group_goal start: the objective, how to check it is done (commands, tests, files, evidence), the rules to keep, and the stages in order, each with its own check and its tasks for named members.',
+  '3. Then call group_goal start: the objective, how to check it is done (commands, tests, files, evidence), the rules to keep, and the stages in order, each with its own check and its tasks for named members. When recruiting temporary workers, keep executors separate from an independent verifier.',
 ].join('\n')
 const NUDGE_LINE = 'Goal check from DS Bot: nothing is running in this group and the goal is not finished. Use delegate_work to assign pending tasks, check a stage whose members have reported, or complete the goal if every stage passed. If you are waiting for the user, reply [PASS].'
 const RESUME_LINE = 'The user resumed the goal. Take the next step now.'
@@ -1035,6 +1035,9 @@ export function install(rt) {
       if (post !== undefined) await post()
       if (action === 'complete' || action === 'stop') {
         notifyMainGoalOutcome(room, result.goal, { by: self, fromOwnChat, skip: mainWaiting })
+      }
+      if (action === 'complete') {
+        void rt.onGoalCompleted?.(room, result.goal)?.catch(error => rt.warn?.('ds-bot: ephemeral wrap-up for %s failed: %s', room.name, error))
       }
       if (action === 'complete' || action === 'stop' || action === 'pause' || result.autoPaused === true) {
         void rt.settleRoomReports?.(room.id).catch(() => {})

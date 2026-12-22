@@ -639,6 +639,8 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     pluginsList: (refresh = false) => call('plugins-list', { refresh }),
     pluginsCatalogRefresh: () => call('plugins-catalog-refresh', {}),
     envisagerDispatch: payload => after(call('envisager-dispatch', payload)),
+    wrapUpRoom: (roomId, options = {}) => after(call('ephemeral-wrap-up', { roomId, ...options })),
+    setRoomArchived: (roomId, archived) => after(call('ephemeral-archive-room', { roomId, archived: archived !== false })),
     pluginsInstall: body => after(call('plugins-install', body)),
     pluginsToggle: (id, enabled) => after(call('plugins-toggle', { id, enabled })),
     pluginsRemove: id => after(call('plugins-remove', { id })),
