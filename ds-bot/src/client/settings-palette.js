@@ -79,6 +79,7 @@ export const SEARCH_ENTRIES = [
   { id: 'restore-appearance', label: 'Restore default appearance', group: 'Appearance', section: 'Advanced', page: 'appearance', icon: 'appearance', settingId: 'restore-appearance', keywords: 'restore reset default appearance theme 恢复默认外观 重置外观 重置主题' },
 
   // Models
+  { id: 'model-hub', label: 'API & subscriptions', group: 'Models', page: 'model-hub', icon: 'models', isPage: true, keywords: 'api key provider subscription plan hub endpoint openai anthropic gemini deepseek openrouter oauth chatgpt xai models 接口 密钥 订阅 套餐 模型 服务商 管理' },
   { id: 'models', label: 'Providers', group: 'Models', page: 'models', icon: 'models', isPage: true, keywords: 'api key openai anthropic gemini deepseek openrouter ollama endpoint custom context window max output reasoning retry advanced settings 模型 服务商 模型提供方 密钥 接口 自定义 上下文 推理 重试 高级设置' },
   { id: 'add-provider', label: 'Add provider', group: 'Models', section: 'Providers', page: 'models', target: 'add', icon: 'models', keywords: 'add new custom provider openai anthropic gemini deepseek api key endpoint 添加服务商 新增服务商 添加模型 自定义接口' },
   { id: 'local-agents', label: 'Local agents', group: 'Models', page: 'local-agents', icon: 'local-agents', isPage: true, keywords: 'cli claude codex antigravity acp local agent custom 本地 Agent 本地代理 命令行' },

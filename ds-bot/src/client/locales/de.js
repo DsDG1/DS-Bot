@@ -4847,6 +4847,10 @@ const WIKI_DE = {
   "Personal memory": "Persönliches Gedächtnis",
   "Edit project": "Projekt bearbeiten",
   "Register a project (stored outside the repo)": "Projekt registrieren (außerhalb des Repos)",
+  "Add a DSH workspace project": "DSH-Arbeitsbereichsprojekt hinzufügen",
+  "Projects follow DeepSeek Harness workspaces. Adding or deleting here stays in sync both ways.": "Projekte folgen den DeepSeek-Harness-Arbeitsbereichen. Hinzufügen oder Löschen hier wird in beide Richtungen synchronisiert.",
+  "Folder is managed by the DSH workspace.": "Der Ordner wird vom DSH-Arbeitsbereich verwaltet.",
+  "This removes \"{name}\" and its DeepSeek Harness workspace registration. Files, Sessions, and Wiki notes remain.": "Entfernt „{name}“ und die DeepSeek-Harness-Arbeitsbereichsregistrierung. Dateien, Sitzungen und Wiki-Notizen bleiben erhalten.",
   "Project name": "Projektname",
   "e.g. Turna": "z. B. Turna",
   "Approval policy": "Freigaberichtlinie",
@@ -5004,3 +5008,29 @@ const PROACTIVE_DE = {
   "Save path": "Save path"
 }
 Object.assign(DE, PROACTIVE_DE)
+Object.assign(DE, {
+  "A provider needs at least one model before it can serve chats.": "Ein Anbieter benötigt mindestens ein Modell, bevor er in Chats verwendet werden kann.",
+  "API & subscription providers": "API- und Abo-Anbieter",
+  "API & subscriptions": "API und Abos",
+  "API keys": "API-Schlüssel",
+  "Add model": "Modell hinzufügen",
+  "Choose a model to test": "Wähle ein Modell zum Testen",
+  "Edit {name}": "{name} bearbeiten",
+  "Engine route sync failed: {message}": "Synchronisierung der Engine-Route fehlgeschlagen: {message}",
+  "Enter a name for the provider": "Gib einen Namen für den Anbieter ein",
+  "Fetched {count} models": "{count} Modelle abgerufen",
+  "Keys are stored in DS Bot's secret vault and stay out of engine settings.": "Schlüssel werden nur im Secret-Tresor von DS Bot gespeichert und nicht in die Engine-Einstellungen geschrieben.",
+  "Model ID": "Modell-ID",
+  "No models were returned": "Es wurden keine Modelle zurückgegeben",
+  "No models yet. Fetch models or add at least one model id.": "Noch keine Modelle. Rufe Modelle ab oder füge mindestens eine Modell-ID hinzu.",
+  "No providers are configured. Add an API key provider or connect a subscription plan; nothing is pre-filled with DeepSeek.": "Es sind keine Anbieter konfiguriert. Füge einen API-Schlüssel-Anbieter hinzu oder verbinde ein Abo; standardmäßig ist nichts mit DeepSeek vorbelegt.",
+  "Not available on this host": "Auf diesem Host nicht verfügbar",
+  "OAuth subscription accounts": "OAuth-Abo-Konten",
+  "Remove saved key": "Gespeicherten Schlüssel entfernen",
+  "Remove {model}": "{model} entfernen",
+  "Remove {name}? The key and engine route are deleted.": "{name} entfernen? Der Schlüssel und die Engine-Route werden gelöscht.",
+  "Sign in with your ChatGPT account.": "Melde dich mit deinem ChatGPT-Konto an.",
+  "Sign in with your SpaceXSI account.": "Melde dich mit deinem SpaceXSI-Konto an.",
+  "Start with a blank setup": "Mit einer leeren Konfiguration beginnen",
+  "Subscription plans": "Abo-Tarife"
+})

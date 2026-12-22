@@ -1379,11 +1379,19 @@ export interface HostRuntime {
   /** @owner src/host/projects.js */
   projectsList: any
   /** @owner src/host/projects.js */
+  projectsReady: any
+  /** @owner src/host/projects.js */
   projectUpdate: any
   /** @owner src/host/providers.js */
   providerDetail: any
   /** @owner src/host/provider-gate.js */
   providerGateSnapshot: any
+  /** @owner src/host/provider-hub.js */
+  providerHubEndpoint: any
+  /** @owner src/host/provider-hub.js */
+  providerHubInternals: any
+  /** @owner src/host/provider-hub.js */
+  providerHubStatus: any
   /** @owner src/host/providers.js */
   providersView: any
   /** @owner src/host/groups.js */

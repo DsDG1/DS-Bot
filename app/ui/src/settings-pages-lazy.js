@@ -161,6 +161,11 @@ export const PluginsPage = lazyPage(
   'PluginsPage',
   { chunkPattern: /\/plugins-page(?:-[^/?#]+)?\.js(?:$|[?#])/i },
 )
+export const ModelHubPage = lazyPage(
+  () => import('../../../ds-bot/src/client/model-hub-page.js'),
+  'ModelHubPage',
+  { chunkPattern: /\/model-hub-page(?:-[^/?#]+)?\.js(?:$|[?#])/i, styles: [['model-hub', 'MODEL_HUB_CSS']] },
+)
 export const PrivacyPage = lazyPage(
   () => import('../../../ds-bot/src/client/privacy-page.js'),
   'PrivacyPage',

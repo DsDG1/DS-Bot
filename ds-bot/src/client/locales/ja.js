@@ -4813,6 +4813,10 @@ const WIKI_JA = {
   "Personal memory": "個人メモリ",
   "Edit project": "プロジェクトを編集",
   "Register a project (stored outside the repo)": "プロジェクトを登録（リポジトリ外に保存）",
+  "Add a DSH workspace project": "DSH ワークスペースのプロジェクトを追加",
+  "Projects follow DeepSeek Harness workspaces. Adding or deleting here stays in sync both ways.": "プロジェクトは DeepSeek Harness のワークスペースと同期します。ここでの追加・削除は双方向に反映されます。",
+  "Folder is managed by the DSH workspace.": "フォルダーは DSH ワークスペースによって管理されます。",
+  "This removes \"{name}\" and its DeepSeek Harness workspace registration. Files, Sessions, and Wiki notes remain.": "「{name}」と DeepSeek Harness ワークスペースの登録を削除します。ファイル、セッション、Wiki メモは保持されます。",
   "Project name": "プロジェクト名",
   "e.g. Turna": "例: Turna",
   "Approval policy": "承認ポリシー",
@@ -4970,3 +4974,29 @@ const PROACTIVE_JA = {
   "Save path": "Save path"
 }
 Object.assign(JA, PROACTIVE_JA)
+Object.assign(JA, {
+  "A provider needs at least one model before it can serve chats.": "プロバイダーがチャットで使えるようになるには、少なくとも 1 つのモデルが必要です。",
+  "API & subscription providers": "API とサブスクリプションのプロバイダー",
+  "API & subscriptions": "API とサブスクリプション",
+  "API keys": "API キー",
+  "Add model": "モデルを追加",
+  "Choose a model to test": "テストするモデルを選択してください",
+  "Edit {name}": "{name} を編集",
+  "Engine route sync failed: {message}": "エンジンのルート同期に失敗しました：{message}",
+  "Enter a name for the provider": "プロバイダー名を入力してください",
+  "Fetched {count} models": "{count} 個のモデルを取得しました",
+  "Keys are stored in DS Bot's secret vault and stay out of engine settings.": "キーは DS Bot のシークレット保管庫にのみ保存され、エンジン設定には書き込まれません。",
+  "Model ID": "モデル ID",
+  "No models were returned": "モデルが返されませんでした",
+  "No models yet. Fetch models or add at least one model id.": "モデルはまだありません。モデルを取得するか、少なくとも 1 つのモデル ID を追加してください。",
+  "No providers are configured. Add an API key provider or connect a subscription plan; nothing is pre-filled with DeepSeek.": "プロバイダーはまだ設定されていません。API キーのプロバイダーを追加するか、サブスクリプションプランを接続してください。DeepSeek は初期設定されません。",
+  "Not available on this host": "このホストでは利用できません",
+  "OAuth subscription accounts": "OAuth サブスクリプションアカウント",
+  "Remove saved key": "保存済みのキーを削除",
+  "Remove {model}": "{model} を削除",
+  "Remove {name}? The key and engine route are deleted.": "{name} を削除しますか？キーとエンジンのルートも削除されます。",
+  "Sign in with your ChatGPT account.": "ChatGPT アカウントでログインします。",
+  "Sign in with your SpaceXSI account.": "SpaceXSI アカウントでログインします。",
+  "Start with a blank setup": "空の状態から始める",
+  "Subscription plans": "サブスクリプションプラン"
+})

@@ -200,17 +200,17 @@ export function WikiPane({ paneLeft, roster, actions }) {
   const handleSaveProject = async () => {
     setError('')
     setNotice('')
-    if (!projRootDir.trim()) {
+    if (!editingProj && !projRootDir.trim()) {
       setError(t('Enter a project folder path first'))
       return
     }
     setBusy('save-proj')
     try {
       if (editingProj) {
+        // The folder path belongs to the DSH workspace and cannot be edited here.
         await call('projects-update', {
           id: editingProj.id,
           name: projName.trim(),
-          rootDir: projRootDir.trim(),
           vision: projVision.trim(),
           riskPolicy: projRisk,
         })
@@ -336,7 +336,8 @@ export function WikiPane({ paneLeft, roster, actions }) {
 
   const renderProjectsTab = () => h('div', { className: 'bt-wk-stack' },
     h('div', { className: 'bt-wk-card' },
-      h('div', { className: 'bt-wk-label' }, editingProj ? t('Edit project') : t('Register a project (stored outside the repo)')),
+      h('div', { className: 'bt-wk-label' }, editingProj ? t('Edit project') : t('Add a DSH workspace project')),
+      h('div', { className: 'bt-wk-meta' }, t('Projects follow DeepSeek Harness workspaces. Adding or deleting here stays in sync both ways.')),
       h('div', { className: 'bt-wk-grid' },
         h('div', { className: 'bt-wk-field' },
           h('label', { className: 'bt-wk-label' }, t('Project name')),
@@ -358,9 +359,10 @@ export function WikiPane({ paneLeft, roster, actions }) {
         h('input', {
           type: 'text', className: 'bt-wk-input', value: projRootDir,
           placeholder: t('/path/to/project'),
-          readOnly: readOnly,
+          readOnly: readOnly || Boolean(editingProj),
           onChange: event => setProjRootDir(event.target.value),
-        })),
+        }),
+        editingProj ? h('div', { className: 'bt-wk-meta' }, t('Folder is managed by the DSH workspace.')) : null),
       h('div', { className: 'bt-wk-field' },
         h('label', { className: 'bt-wk-label' }, t('One-line vision')),
         h('input', {
@@ -593,7 +595,7 @@ export function WikiPane({ paneLeft, roster, actions }) {
       size: 'sm',
       onClose: () => setDeleteTarget(null),
     },
-    h('p', { className: 'bt-wk-dialog-copy' }, t('This removes "{name}" from the registry. Source files and Wiki notes remain untouched.', { name: deleteTarget.name })),
+    h('p', { className: 'bt-wk-dialog-copy' }, t('This removes "{name}" and its DeepSeek Harness workspace registration. Files, Sessions, and Wiki notes remain.', { name: deleteTarget.name })),
     h('div', { className: 'bt-wk-row-end' },
       h('button', { type: 'button', className: 'bt-wk-ghost', onClick: () => setDeleteTarget(null) }, t('Cancel')),
       h('button', { type: 'button', className: 'bt-wk-danger-btn', disabled: locked, onClick: handleDeleteProject }, t('Delete')))) : null)

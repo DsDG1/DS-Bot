@@ -58,6 +58,7 @@ import { SESSION_RECOVERY_CSS } from './session-recovery-card.js'
 import { CONNECTOR_CSS } from './connectors.js'
 import { CONNECTORS_PAGE_CSS } from './connectors-page.js'
 import { PROVIDERS_CSS } from './providers-page.js'
+import { MODEL_HUB_CSS } from './model-hub-page.js'
 import { LearningTurnTail, PendingLearning, LEARNING_CSS } from './learning-card.js'
 import { MODEL_CSS, DeepSeekSignIn } from './model-menu.js'
 import { AGENT_PRESET_CSS } from './agent-preset-menu.js'
@@ -1235,6 +1236,7 @@ export function apply(ctx) {
     [WIKI_CSS, 'wiki'],
     [PROACTIVE_CSS, 'proactive'],
     [SECRET_CSS + SESSION_RECOVERY_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS + PROVIDERS_CSS, 'secrets'],
+    [MODEL_HUB_CSS, 'model-hub'],
     [LEARNING_CSS, 'learning'],
     [AGENT_PRESET_CSS, 'agent-presets'],
     [MODEL_CSS + FOLDER_CSS + PERMISSION_CSS + BOT_SETTINGS_CSS + BOT_MODELS_CSS + AGENT_CARDS_CSS + GROUP_SETTINGS_CSS + AVATAR_LIBRARY_CSS, 'models'],

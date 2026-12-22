@@ -49,7 +49,10 @@ const makeId = prefix => `${prefix}-${randomUUID().replace(/-/g, '').slice(0, 12
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 export function proactiveRoutes(rt) {
-  const requireReady = async () => { await rt.load() }
+  const requireReady = async () => {
+    await rt.load()
+    await rt.projectsReady?.()
+  }
   return {
     'proactive-state': {
       readOnly: true,

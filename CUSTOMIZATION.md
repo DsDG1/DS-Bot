@@ -114,11 +114,12 @@ docker compose up -d
 
 ### 6. 项目上下文 + Living Wiki + 统一负面记忆
 
-- **零仓库污染**：所有项目注册表与 Wiki Markdown 文件集中保存在 `<home>/projects/` 与 `<home>/wiki/`（随 Docker `/data` 持久化），绝不在任何用户代码仓库内创建文件。
+- **项目与 DSH 工作区统一**：项目列表以 DeepSeek Harness 的 `ctx.workspaceRegistry`（`/data/storages/workspace.json`）为唯一事实源，项目的 `id` / `name` / `rootDir` / 时间直接取 workspace 的 `id` / `title` / `path` / 时间；DS Bot 仅在 `<home>/projects/index.json`（`version: 2`）保存 `vision` 与 `riskPolicy` sidecar 元数据。DSH 侧新增、重命名、删除工作区会自动反映到 Bot 项目列表；在 Living Wiki 中新增/重命名/删除项目也会同步注册/更新/删除 DSH workspace（删除只移除注册，保留文件夹、会话与 Wiki）。团队默认工作区（`state.workspaceId`）在 Bot 项目列表中隐藏。`projectUpdate` 不允许修改文件夹路径（DSH workspace path 不可变），编辑时路径输入框只读。旧版 `proj-*` 项目记录会在启动时按目录映射到 workspace id，并迁移 Wiki 目录、journal、proposals、negative、proactive、envisager 里的项目引用。
+- **零仓库污染**：所有项目元数据与 Wiki Markdown 文件集中保存在 `<home>/projects/` 与 `<home>/wiki/`（随 Docker `/data` 持久化），绝不在任何用户代码仓库内创建文件。
 - 核心模块：
-  - `ds-bot/src/host/projects.js`（项目 CRUD、`projectForWorkDir` 最长前缀匹配、`projectForSession` 严格排除隐私 Bot）
-  - `ds-bot/src/host/wiki.js`（`personal.md`、项目四维文档 `vision`/`architecture`/`decisions`/`known-issues`、统一 `negative.json` 自动幂等迁移旧 `<home>/envisager/exclusions.json`、`proposals.json` 待审提案、`journal.jsonl` 历史与一键回滚，以及同步按会话冻结的 `wikiPromptBlock`）
-  - `ds-bot/src/client/wiki-entry.js` & `ds-bot/src/client/wiki.js`（侧栏独立入口与「项目 / 知识库 / 排除项 / 待审提案」四页工作台）
+  - `ds-bot/src/host/projects.js`（基于 `rt.ctx.workspaceRegistry` 的 CRUD、sidecar 元数据、旧项目迁移、`projectForWorkDir` 最长前缀匹配、`projectForSession` 严格排除隐私 Bot、`projectsReady` 迁移就绪钩子）
+  - `ds-bot/src/host/wiki.js`（`personal.md`、项目四维文档 `vision`/`architecture`/`decisions`/`known-issues`、统一 `negative.json` 自动幂等迁移旧 `<home>/envisager/exclusions.json`、`proposals.json` 待审提案、`journal.jsonl` 历史与一键回滚，以及同步按会话冻结的 `wikiPromptBlock`；项目 ID 同时接受 DSH workspace UUID 与旧 `proj-*`）
+  - `ds-bot/src/client/wiki-entry.js` & `ds-bot/src/client/wiki.js`（侧栏独立入口与「项目 / 知识库 / 排除项 / 待审提案」四页工作台；项目页文案说明与 DSH 双向同步，编辑时文件夹路径只读）
 - 三端联动：
   - `prompt.js` 在非隐私 Bot 的 `identityFor` 末尾注入按会话冻结的 `<living_wiki>` 块（≤ 3,500 chars，保持前缀缓存稳定）；
   - `envisager` 增加 `project:<id>` 上下文选项，读写统一负面记忆并自动读取项目 Wiki；
@@ -156,9 +157,43 @@ docker compose up -d
   - 局外人审阅按需有界读取 README；自维护报告按需有界读取 `CUSTOMIZATION.md`，并增加单飞保护。
   - `proactive-finding-act` 在串行写队列内重新读取并只合并状态字段，避免覆盖并发变更。
 - `wiki.js`：文档写入/追加/回滚/提案审批统一在串行写队列内基于最新内容执行，提案审批幂等（重复审批不会重复追加文档，文档写入失败会回滚提案状态）；`frozenBlocks` 按最近使用淘汰（上限 500）；统一负面记忆写入改用共享原子写入工具。
-- `projects.js`：`normalizeDir` 拒绝 NUL 字节和异常长路径。
+- `projects.js`：`normalizeDir` 拒绝 NUL 字节和异常长路径；项目注册表改为 DSH `ctx.workspaceRegistry` 单一事实源，保留 sidecar 元数据、团队工作区隐藏与旧 `proj-*` 数据迁移。
 - 客户端：`ProactivePane` 修复刷新时闭包状态/默认项目选择问题，补充只读模式下开关/下拉禁用与运行中任务禁止删除；`WikiPane` 搜索增加 250ms 防抖与过期响应丢弃，刷新状态防止旧响应覆盖新响应，并从 `overlays.js` 接收 `roster` 以在只读模式下禁用编辑操作。
 - 测试：`ds-bot/test/proactive.test.js` 增加并发体检、配置合并与闲置任务单飞的回归用例。
+
+### 9. 内置 API 与第三方订阅管理（模型中枢 / Provider Hub）
+
+- 目标：把模型 API Key 与第三方订阅（ChatGPT Plan / SpaceXSI Plan 等 OAuth 套餐）从 DSH 官方配置中解耦，由 DS Bot 自己管理；**默认完全空白**，不预置 DeepSeek 或任何 provider/密钥；DeepSeek 只是目录中可选的普通一项（需用户主动添加）。
+- 数据存储：
+  - 元数据保存在 `<home>/provider-hub.json`（`version: 1`，0600，原子写入，受 team write lease 保护，最多 64 个 provider / 500 个模型）；只存名称、presetId、协议、endpoint、models、计费类型等，**不存 API Key**。
+  - API Key 只存 DS Bot 的 secret vault（`secrets.json`），通过 `secret-set` 写入，命名为 `PROVIDER_HUB_<SUFFIX>_KEY`（如 `PROVIDER_HUB_OPENAI_KEY`）；保存、编辑、移除 provider 都不会把真实 key 写入 `provider-hub.json` 或 DSH。
+  - 空白状态不创建 `provider-hub.json`、不写任何 secret、不向 DSH 写入任何路由；移除最后一个 provider 会删除 `PROVIDER_HUB_RELAY_KEY` 并关闭本地 relay。
+- 核心模块：
+  - `ds-bot/src/host/provider-hub.js`：provider CRUD、endpoint/key 校验、secret 同步、模型发现（`ctx.llm.discoverModels`）、连接测试（`probeHttpModel`）、DSH `llm-pi-ai` 路由同步（`settings.mutate` 写入 `hub-<presetId>` / `hub-custom` / `hub-custom-2` 等 profile；无 provider 时清理旧 `hub-*` 路由）。
+  - `ds-bot/src/host/provider-hub-relay.js`：只监听 `127.0.0.1:0` 的本地中转；每次启动随机 secret，路径 `/p/<routeId>`；校验 token（Bearer / `x-api-key` / `x-goog-api-key` / `?key=`）、Host、方法、请求体上限与路径穿越；剥离 hop-by-hop、authorization 与 `key`/`api_key`/`access_token` 查询参数；按协议注入上游认证（OpenAI Bearer、Anthropic `x-api-key` + `anthropic-version`、Google `x-goog-api-key`）；拒绝重定向并流式透传 SSE。DSH 只看到本地 relay URL 与一次性 `PROVIDER_HUB_RELAY_KEY`，真实 key 不进入 DSH。
+  - `ds-bot/src/host/provider-hub-catalog.js`：从现有 `BUILTIN_PROVIDER_PRESETS` 派生 18 个预设，并补充 10 个核心 API 目录项（OpenAI / Anthropic / Google / DeepSeek / xAI / OpenRouter / Groq / Mistral / Together / Moonshot），包含默认协议、模型上下文与兼容性开关；OAuth 订阅套餐列表（`chatgpt-plan` / `xai-plan`）。
+- 路由：`registerChannelRoutes('provider-hub', providerHubRoutes(rt))` 注册 5 个端点：`provider-hub`（只读视图，加入浏览器白名单）、`provider-hub-save`、`provider-hub-remove`、`provider-hub-discover`、`provider-hub-test`；同步加入 `remote-endpoints.js`（写操作仅主机/团队可用）与 `storage-manifest.js`。
+- 设置界面：`Settings → Models → API & subscriptions`（页面 id `model-hub`）：
+  - 空白态明确说明“尚未配置任何 provider，未预填 DeepSeek”，提供从空白开始与添加 API Key / 订阅账号入口；
+  - 目录选择器支持搜索与全部 / API keys / 订阅计划过滤，并提供自定义 endpoint；
+  - 编辑页支持名称、endpoint、协议、计费类型（自定义端点）、requireKey、API Key 掩码输入/已保存掩码/移除已保存 key、获取 API Key 链接、测试连接、获取模型列表（discovery）、模型增删、保存/取消与删除确认；
+  - OAuth 订阅账号区域复用既有 `ChatGPTSettings` / `XaiPlanSettings` 登录与状态组件；
+  - 只读模式下隐藏写操作；所有新增文案已同步 zh / zh-TW（派生）/ ja / ko / es / fr / de。
+- 桌面端：`ds-bot/src/client/settings.js` 在 Models 分组首位加入 `model-hub`；`app/ui/src/settings-pages-lazy.js` 懒加载 `ModelHubPage` 并安装 `MODEL_HUB_CSS`，`app/ui/src/settings-entry-lazy.js` 空闲预加载，`app/ui/src/app.js` 加入内置设置页集合；`app/test/cross-package-boundary.test.mjs` 的白名单登记 `ds-bot/src/client/model-hub-page.js`，`app/test/lazy-boundaries-and-styles.test.mjs` 补齐 lazy 导出 stub。
+- 测试：`ds-bot/test/provider-hub.test.js`（空白默认、secret 隔离、relay 认证/协议注入/SSE、目录、保存/编辑/删除生命周期）、`ds-bot/test/model-hub-page.test.js`（空白、目录编辑、发现/测试、自定义端点、OAuth 入口与删除确认 UI 流程）。
+- 上游风险：依赖 DSH 公开接口 `settings.mutate('llm-pi-ai', ...)`、`credentials.set/delete`、`ctx.llm.discoverModels`、`registerChannelRoutes` 与 `ctx.effect`，未修改 DSH 文件。若上游修改 `llm-pi-ai` provider profile / schema、模型发现 API 或凭证服务，需要更新 `provider-hub.js`，并运行 `ds-bot/test/provider-hub.test.js`、`ds-bot/test/rt-contract.test.js` 与 `app/test/lazy-boundaries-and-styles.test.mjs`。
+
+### 10. browser_exec QuickJS WASM 沙箱（回迁上游 `2f428162e`）
+
+- 来源：上游 `origin/dev` 提交 `2f428162e`（`fix(browser): run browser_exec in QuickJS WASM with shared Node --permission helper`，Refs #4246）。本地基线 `v0.4.15` 的 `browser_exec` 仍使用 `node:vm`；该提交关闭了脚本通过动态 `import()` 逃逸到宿主 V8 realm 的路径。
+- 改动：
+  - `ds-bot/src/host/browser/script-child.js` 改在 QuickJS WASM 中执行脚本，并补上 `start()` 同步异常快速失败与累计堆内存 OOM 检查。
+  - `ds-bot/src/host/browser/script-runner.js` 为子进程启用 Node `--permission` 与只读路径白名单。
+  - 新增共享 `ds-bot/src/host/sandbox-permission.js`（含 `windowsHide` 与 `app.asar.unpacked` 路径映射），`ds-bot/src/host/code-mode/sandbox-host.js` 改为复用。
+  - `app/electron-builder.yml` 将 sandbox / QuickJS 模块加入 `asarUnpack`。
+  - `ds-bot/test/browser-script-runner.test.js` 增加动态 `import()` 错误不泄漏宿主构造器、`start()` 同步抛错快速失败、累计多块分配 OOM 的回归用例。
+- 测试：`ds-bot/test/browser-script-runner.test.js`（19/19）、`ds-bot/test/code-mode-sandbox.test.js`（19/19）、`ds-bot/test/browser/*.test.js`（120/120）、`ds-bot/test/install.test.js`（11/11）、`app/test/package.test.mjs`（9/9）均通过；`npm run lint` 0 错误。
+- 上游风险：仅使用已在 `ds-bot/package.json` 声明的官方依赖 `quickjs-emscripten-core` / `@jitl/quickjs-ng-wasmfile-release-sync`。后续同步上游若已包含 `2f428162e`，保留该实现即可，不要退回 `node:vm`。
 
 ## 登录实现方式与上游风险
 
@@ -207,19 +242,21 @@ docker compose up -d
    - `ds-bot/src/client/envisager.js`、`envisager-entry.js`，以及 `team-core/store.js`、`team-core/actions.js`、`sidebar.js`、`overlays.js`、`client/index.js`、`app/ui/src/overlays-lazy.js` 和六种语言文案中的 Envisager 接线
    - `ds-bot/src/host/ephemeral-worktree.js`、`ephemeral-lifecycle.js`、`ds-bot/test/ephemeral-lifecycle.test.js`，以及 `roster.js`、`tools.js`、`goals.js`、`sidebar.js`、`context-menu.js` 中的临时工闭环接线
    - `ds-bot/src/host/local-store.js`：上述本地模块共享的原子写入、串行队列、JSON 解析与有界读取工具
-   - `ds-bot/src/host/projects.js`、`wiki.js`、`ds-bot/test/wiki-projects.test.js`、`ds-bot/src/client/wiki.js`、`wiki-entry.js`，以及 `prompt.js`、`envisager*.js`、`ephemeral-lifecycle.js`、`overlays*.js` 中的项目与 Living Wiki 接线
+   - `ds-bot/src/host/projects.js`（依赖 `ctx.workspaceRegistry.list/get/create/delete/resolveByPath` 与 workspace `setTitle/sessionIds/path/title` 语义）、`wiki.js`、`ds-bot/test/wiki-projects.test.js`、`ds-bot/test/fake-workspace-registry.js`、`ds-bot/src/client/wiki.js`、`wiki-entry.js`，以及 `prompt.js`、`envisager*.js`、`ephemeral-lifecycle.js`、`overlays*.js` 中的项目与 Living Wiki 接线
    - `ds-bot/src/host/proactive-policy.js`、`proactive.js`、`ds-bot/test/proactive.test.js`、`ds-bot/src/client/proactive.js`、`proactive-entry.js`，以及 `inbox.js`、`sidebar.js`、`overlays*.js`、`tools.js` 中的主动感知与节制策略接线
    - `ds-bot/src/client/kept-private.js` 中的 `RecycleBinSection`、Settings/Bot Settings 接线和六种语言文案
-   - `app/ui/src/settings-pages-lazy.js`：`RecycleBinSection` 的 lazy export
+   - `ds-bot/src/host/provider-hub.js`、`provider-hub-relay.js`、`provider-hub-catalog.js`、`ds-bot/test/provider-hub.test.js`、`ds-bot/test/model-hub-page.test.js`、`ds-bot/src/client/model-hub-page.js`，以及 `ds-bot/index.js`、`channel.js`、`storage-manifest.js`、`team-core/actions.js`、`settings.js`、`settings-pages.js`、`settings-palette.js`、`client/index.js`、六种语言文案中的 Provider Hub 接线
+   - `app/ui/src/settings-pages-lazy.js`：`RecycleBinSection` 与 `ModelHubPage` 的 lazy export；`app/ui/src/settings-entry-lazy.js`、`app/ui/src/app.js`，以及 `app/test/cross-package-boundary.test.mjs` 中登记的 `ds-bot/src/client/model-hub-page.js`
    - `docker/.env.example`：账号和保留期环境变量注释
    - `docker/compose.override.yml`：2 核 CPU 上限和 loopback 端口绑定；不要被上游同名文件覆盖
    - `docker/data/cordis.patch.yml`：运行时文件（不在 Git 中），确认模型中转、默认模型和 `input: [text, image]` 仍然存在
 3. 如果上游改动了 DSH 或 DS Bot 的认证/连接服务，必须对照新代码检查上面列出的 `admit` / `authorizeIndex` / `authorizeConnect` / `authenticatedUrl` / `browserPeer` 签名与调用方；如果方法名、返回结构或路由注册方式发生变化，适配 `account-auth.js` 并更新测试。
-4. 如果上游改动了 Bot 生命期、会话归档或 Settings，必须重新检查“保留策略实现方式与上游风险”列出的接口，并运行 `ds-bot/test/roster.test.js`、`recycle-bin.test.js`、`bot-settings.test.js`、`settings-redesign.test.js` 和 `test/browser/recycle-bin.test.js`。桌面端还需运行 `app/test/lazy-boundaries-and-styles.test.mjs`。
+4. 如果上游改动了 Bot 生命期、会话归档或 Settings，必须重新检查“保留策略实现方式与上游风险”列出的接口，并运行 `ds-bot/test/roster.test.js`、`recycle-bin.test.js`、`bot-settings.test.js`、`settings-redesign.test.js` 和 `test/browser/recycle-bin.test.js`。桌面端还需运行 `app/test/lazy-boundaries-and-styles.test.mjs`。如果上游改动了 DSH workspace 注册表或工作区 UI，必须对照检查 `ctx.workspaceRegistry` 的 `list` / `get` / `create` / `delete` / `resolveByPath` 以及 workspace 的 `setTitle` / `sessionIds` / `path` / `title` 语义，并运行 `ds-bot/test/wiki-projects.test.js` 与 `ds-bot/test/rt-contract.test.js`。如果上游改动了 DSH 的 `llm-pi-ai` profile / schema、`ctx.llm.discoverModels` 或 `credentials` 服务，必须对照检查 `ds-bot/src/host/provider-hub.js` 的路由同步与发现调用，并运行 `ds-bot/test/provider-hub.test.js`、`ds-bot/test/model-hub-page.test.js` 和 `app/test/cross-package-boundary.test.mjs`。
 5. 运行检查并重新生成提交产物：
    ```sh
    cd ds-bot
    npm run harness
+   npx playwright-core install --only-shell chromium
    npm test
    npm run lint
    npm run build
@@ -237,4 +274,5 @@ docker compose up -d
    - 不配置账号环境变量时不会把自己锁死（回退到自带登录）
    - 在**隔离测试数据目录**中用较短保留期验证：活动会推迟自动回收，持久/Private/豁免 Bot 不会被自动回收，回收后可恢复，过期后才永久删除
    - 确认 `/data/cordis.patch.yml` 的中转模型仍为 `input: [text, image]`，并给 Bot 上传一张图片确认模型原生读取而不是提示不支持图片
+   - 打开 Settings → Models → API & subscriptions，确认初始为空白（未预填 DeepSeek）；添加一个 provider 后确认 DSH 路由指向本地 `127.0.0.1` relay，而真实 API Key 只出现在 DS Bot 的 secrets 中
 7. 最后更新本文件：写清本次适配的上游版本/提交、检查过的接口和验证结果。**这份文件和上述本地模块一样属于本地维护项，每次上游更新都要跟着维护。**

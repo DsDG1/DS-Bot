@@ -26,6 +26,7 @@ import { mcpCallsRoutes } from './mcp-calls.js'
 import { sideAppRoutes } from './side-app.js'
 import { localAgentAccountRoutes } from './local-agents/index.js'
 import { xaiPlanRoutes } from './xai-plan.js'
+import { providerHubRoutes } from './provider-hub.js'
 import { scheduleScriptRoutes } from './script-schedules.js'
 import { REMOTE_CORRUPT_SESSION_MESSAGE } from '../shared/session-corruption.js'
 import { sessionRecoveryRoutes } from './session-recovery.js'
@@ -815,6 +816,7 @@ export function install(rt) {
     'stage-upload-abort': { handler: async ({ body, meta }) => unwrapStagedResult(await stagedUploads.abort(body, meta)) },
   })
   registerChannelRoutes('xai-plan', xaiPlanRoutes(rt))
+  registerChannelRoutes('provider-hub', providerHubRoutes(rt))
   registerChannelRoutes('phone', phoneRoutes(rt))
   registerChannelRoutes('local-agent-accounts', localAgentAccountRoutes(rt))
   registerChannelRoutes('providers', providerRoutes(rt))

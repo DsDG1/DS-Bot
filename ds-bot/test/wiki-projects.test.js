@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
@@ -8,6 +8,7 @@ import { install as installWiki, wikiRoutes } from '../src/host/wiki.js'
 import { install as installEnvisager } from '../src/host/envisager.js'
 import { install as installEphemeral } from '../src/host/ephemeral-lifecycle.js'
 import { collectProjectContext, resolveScope } from '../src/host/envisager-context.js'
+import { createFakeWorkspaceRegistry } from './fake-workspace-registry.js'
 
 const tempDirs = []
 
@@ -42,7 +43,7 @@ function makeFakeRt(home, projectDir, extra = {}) {
     home,
     state,
     config: { ephemeralRecycleRetryMs: 0, ephemeralRecycleAttempts: 1 },
-    ctx: {},
+    ctx: { workspaceRegistry: extra.workspaceRegistry ?? createFakeWorkspaceRegistry() },
     load: async () => {},
     selfOf: id => (id === 'group-sess-1' ? 'chief' : id),
     botOf: id => state.bots[id],
@@ -228,6 +229,154 @@ test('ephemeral Goal completion routes lessons to architecture, decisions to pro
   assert.equal(state.pendingProposals, 1)
   assert.match(state.proposals[0].title, /streaming parser/i)
   assert.ok(state.negative.some(item => item.label === 'Blocking modal spinner' && item.scopeKey === `project:${project.id}`))
+})
+
+test('DSH workspaces are the single project registry; team workspace is hidden and edits sync both ways', async () => {
+  const home = await makeTempDir()
+  const teamDir = await makeTempDir()
+  const projDir = await makeTempDir()
+  const otherDir = await makeTempDir()
+  const thirdDir = await makeTempDir()
+  const rt = makeFakeRt(home, projDir)
+  const registry = rt.ctx.workspaceRegistry
+
+  const team = await registry.create(teamDir, 'DS Bot')
+  rt.state.workspaceId = team.id
+  const external = await registry.create(projDir, 'Turna')
+  const other = await registry.create(otherDir, 'Other')
+
+  // DSH-marked workspaces appear directly; the team workspace stays hidden.
+  assert.deepEqual(rt.projectsList().map(project => project.id), [other.id, external.id])
+  assert.equal(rt.projectGet(team.id), undefined)
+  assert.equal(rt.projectForWorkDir(projDir).id, external.id)
+  assert.equal(rt.projectForSession('chief').id, external.id)
+  assert.equal(rt.projectGet(external.id).name, 'Turna')
+  const wikiSt = await rt.wikiState()
+  assert.deepEqual(wikiSt.projects.map(project => project.id), [other.id, external.id])
+  assert.equal(wikiSt.activeProjectId, other.id)
+
+  // Bot updates flow into the DSH workspace; the folder path stays owned by DSH.
+  const updated = await rt.projectUpdate(external.id, { name: 'Turna 2', vision: 'Calm practice', riskPolicy: 'strict' })
+  assert.equal(updated.project.name, 'Turna 2')
+  assert.equal(updated.project.vision, 'Calm practice')
+  assert.equal(updated.project.riskPolicy, 'strict')
+  assert.equal(registry.get(external.id).title, 'Turna 2')
+  await assert.rejects(() => rt.projectUpdate(external.id, { rootDir: thirdDir }), /cannot be changed/i)
+  await assert.rejects(() => rt.projectUpdate(other.id, { name: 'Turna 2' }), /already in use/i)
+
+  // Creating in Bot registers a DSH workspace, and re-registering the same folder reuses it.
+  const created = await rt.projectCreate({ name: 'Fresh', rootDir: thirdDir, vision: 'New vision', riskPolicy: 'low-auto' })
+  const workspace = await registry.resolveByPath(thirdDir)
+  assert.equal(created.project.id, workspace.id)
+  assert.equal(workspace.title, 'Fresh')
+  const again = await rt.projectCreate({ name: 'Fresh 2', rootDir: thirdDir, vision: '' })
+  assert.equal(again.project.id, workspace.id)
+  assert.equal(registry.get(workspace.id).title, 'Fresh 2')
+  assert.equal(again.project.vision, 'New vision')
+  assert.equal(again.project.riskPolicy, 'low-auto')
+
+  // Deleting in Bot removes the DSH workspace registration, not the team workspace.
+  await rt.projectDelete(external.id)
+  assert.equal(registry.get(external.id), undefined)
+  assert.ok(registry.get(team.id))
+  assert.equal(rt.projectsList().some(project => project.id === external.id), false)
+  await assert.rejects(() => rt.projectDelete(team.id), /not found/i)
+  // DSH-side deletion immediately disappears from the Bot list.
+  await registry.delete(other.id)
+  assert.equal(rt.projectsList().some(project => project.id === other.id), false)
+
+  const meta = JSON.parse(await readFile(join(home, 'projects', 'index.json'), 'utf8'))
+  assert.equal(meta.version, 2)
+  assert.equal(meta.projects[workspace.id].vision, 'New vision')
+})
+
+test('legacy local project records and cross-module references migrate to DSH workspace ids', async () => {
+  const home = await makeTempDir()
+  const projDir = await makeTempDir()
+  const createdDir = await makeTempDir()
+  const legacyId = 'proj-legacy123'
+  const createdId = 'proj-created456'
+  const registry = createFakeWorkspaceRegistry()
+  const workspace = await registry.create(projDir, 'DSH Title')
+
+  await mkdir(join(home, 'projects'), { recursive: true })
+  await mkdir(join(home, 'wiki', 'projects', legacyId), { recursive: true })
+  await mkdir(join(home, 'proactive'), { recursive: true })
+  await mkdir(join(home, 'envisager', 'trees'), { recursive: true })
+  await writeFile(join(home, 'projects', 'index.json'), JSON.stringify({
+    projects: [
+      { id: legacyId, name: 'Legacy Title', rootDir: projDir, vision: 'Legacy vision', riskPolicy: 'strict', updatedAt: 100 },
+      { id: createdId, name: 'Created Legacy', rootDir: createdDir, vision: 'Second vision', riskPolicy: 'low-auto', updatedAt: 200 },
+    ],
+  }))
+  await writeFile(join(home, 'wiki', 'projects', legacyId, 'vision.md'), 'Legacy wiki vision')
+  await writeFile(join(home, 'wiki', 'proposals.json'), JSON.stringify({
+    items: [{ id: 'prop-1', projectId: legacyId, docKey: 'decisions', title: 't', proposedAppend: 'x', status: 'pending' }],
+  }))
+  await writeFile(join(home, 'wiki', 'journal.jsonl'), `${JSON.stringify({ id: 'jrnl-1', at: 1, projectId: legacyId, docKey: 'vision', by: 'user' })}\n`)
+  await writeFile(join(home, 'wiki', 'negative.json'), JSON.stringify({
+    items: [
+      { id: 'neg-1', scopeKey: `project:${legacyId}`, label: 'Avoid X' },
+      { id: 'neg-global', scopeKey: 'global', label: 'Global' },
+    ],
+  }))
+  await writeFile(join(home, 'proactive', 'config.json'), JSON.stringify({
+    inspectionsByProject: { [legacyId]: { enabled: true, checks: ['bugs'] } },
+  }))
+  await writeFile(join(home, 'proactive', 'findings.json'), JSON.stringify({
+    items: [{ id: 'f1', projectId: legacyId, title: 'x' }],
+  }))
+  await writeFile(join(home, 'proactive', 'idle-pool.json'), JSON.stringify({
+    tasks: [{ id: 't1', projectId: legacyId, title: 'x' }],
+  }))
+  const legacyScope = { kind: 'project', projectId: legacyId, scopeKey: `project:${legacyId}`, label: 'Legacy' }
+  await writeFile(join(home, 'envisager', 'trees', 'wish-legacy123.json'), JSON.stringify({
+    id: 'wish-legacy123', title: 'Legacy wish', mode: 'project', scope: legacyScope, nodes: {}, rootId: 'n0',
+  }))
+  await writeFile(join(home, 'envisager', 'index.json'), JSON.stringify({
+    trees: [{ id: 'wish-legacy123', scope: legacyScope }],
+    updatedAt: 1,
+  }))
+
+  const rt = makeFakeRt(home, projDir, { workspaceRegistry: registry })
+  await rt.projectsReady()
+
+  const migrated = rt.projectGet(workspace.id)
+  assert.equal(migrated.name, 'DSH Title')
+  assert.equal(migrated.vision, 'Legacy vision')
+  assert.equal(migrated.riskPolicy, 'strict')
+  const createdWs = await registry.resolveByPath(createdDir)
+  assert.ok(createdWs)
+  assert.equal(createdWs.title, 'Created Legacy')
+  assert.equal(rt.projectGet(createdWs.id).vision, 'Second vision')
+  assert.equal(rt.projectsList().length, 2)
+
+  const doc = await rt.wikiReadDoc({ scope: 'project', projectId: workspace.id, docKey: 'vision' })
+  assert.equal(doc.content, 'Legacy wiki vision')
+  await assert.rejects(() => stat(join(home, 'wiki', 'projects', legacyId)))
+
+  const proposals = JSON.parse(await readFile(join(home, 'wiki', 'proposals.json'), 'utf8'))
+  assert.equal(proposals.items[0].projectId, workspace.id)
+  const journal = (await readFile(join(home, 'wiki', 'journal.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line))
+  assert.equal(journal[0].projectId, workspace.id)
+  const negative = JSON.parse(await readFile(join(home, 'wiki', 'negative.json'), 'utf8'))
+  assert.equal(negative.items[0].scopeKey, `project:${workspace.id}`)
+  assert.equal(negative.items[1].scopeKey, 'global')
+  const config = JSON.parse(await readFile(join(home, 'proactive', 'config.json'), 'utf8'))
+  assert.deepEqual(config.inspectionsByProject[workspace.id], { enabled: true, checks: ['bugs'] })
+  assert.equal(config.inspectionsByProject[legacyId], undefined)
+  const findings = JSON.parse(await readFile(join(home, 'proactive', 'findings.json'), 'utf8'))
+  assert.equal(findings.items[0].projectId, workspace.id)
+  const idle = JSON.parse(await readFile(join(home, 'proactive', 'idle-pool.json'), 'utf8'))
+  assert.equal(idle.tasks[0].projectId, workspace.id)
+  const tree = JSON.parse(await readFile(join(home, 'envisager', 'trees', 'wish-legacy123.json'), 'utf8'))
+  assert.equal(tree.scope.projectId, workspace.id)
+  assert.equal(tree.scope.scopeKey, `project:${workspace.id}`)
+  const index = JSON.parse(await readFile(join(home, 'envisager', 'index.json'), 'utf8'))
+  assert.equal(index.trees[0].scope.projectId, workspace.id)
+  const meta = JSON.parse(await readFile(join(home, 'projects', 'index.json'), 'utf8'))
+  assert.equal(meta.version, 2)
+  assert.equal(meta.projects[legacyId], undefined)
 })
 
 test('project and wiki route tables mark read-only flags properly', () => {

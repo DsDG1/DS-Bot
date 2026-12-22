@@ -46,7 +46,9 @@ const makeId = prefix => `${prefix}-${randomUUID().replace(/-/g, '').slice(0, 12
 
 function assertValidProjectId(projectId) {
   const safe = String(projectId ?? '').trim()
-  if (!/^proj-[a-z0-9]{6,24}$/i.test(safe)) throw badRequest('Invalid project ID')
+  // Accept both DSH workspace UUIDs and legacy local `proj-*` ids; only safe path
+  // segments are allowed because the id names a folder under <home>/wiki/projects.
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{3,63}$/.test(safe)) throw badRequest('Invalid project ID')
   return safe
 }
 
@@ -65,7 +67,10 @@ function readTextSync(filePath) {
 }
 
 export function wikiRoutes(rt) {
-  const requireReady = async () => { await rt.load() }
+  const requireReady = async () => {
+    await rt.load()
+    await rt.projectsReady?.()
+  }
   return {
     'wiki-state': {
       readOnly: true,

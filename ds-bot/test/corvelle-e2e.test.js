@@ -11,6 +11,7 @@ import { install as installEnvisager } from '../src/host/envisager.js'
 import { install as installEphemeral } from '../src/host/ephemeral-lifecycle.js'
 import { install as installInbox } from '../src/host/inbox.js'
 import { install as installProactive } from '../src/host/proactive.js'
+import { createFakeWorkspaceRegistry } from './fake-workspace-registry.js'
 
 const execFile = promisify(execFileCb)
 const tempDirs = []
@@ -91,7 +92,7 @@ test('full Corvelle PA loop across Stages 1-4 keeps source repo clean and enforc
     home,
     state,
     config: { proactiveTimerMs: 0, ephemeralRecycleRetryMs: 0, ephemeralRecycleAttempts: 1 },
-    ctx: { effect: () => {} },
+    ctx: { effect: () => {}, workspaceRegistry: createFakeWorkspaceRegistry() },
     load: async () => {},
     selfOf: id => id,
     botOf: id => state.bots[id],

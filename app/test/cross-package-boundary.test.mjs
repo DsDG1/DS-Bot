@@ -90,6 +90,7 @@ const ALLOWED_CROSS_PACKAGE_TARGETS = [
   'ds-bot/src/client/memo.js',
   'ds-bot/src/client/memory-panel.js',
   'ds-bot/src/client/message-jump.js',
+  'ds-bot/src/client/model-hub-page.js',
   'ds-bot/src/client/model-menu.js',
   'ds-bot/src/client/motion-rest.js',
   'ds-bot/src/client/motion.js',

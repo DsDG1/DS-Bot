@@ -12,6 +12,7 @@ import { install as installInbox } from '../src/host/inbox.js'
 import { install as installProactive, proactiveRoutes } from '../src/host/proactive.js'
 import { canRunIdleTask, isInQuietHours, shouldSurfaceInInbox } from '../src/host/proactive-policy.js'
 import { inboxTag } from '../src/shared/inbox-text.js'
+import { createFakeWorkspaceRegistry } from './fake-workspace-registry.js'
 
 const execFile = promisify(execFileCb)
 const tempDirs = []
@@ -51,7 +52,7 @@ function makeFakeRt(home, projRoot, { llmReplies = [], todayTokens = 0, cacheRea
     home,
     state,
     config: { proactiveTimerMs: 0 },
-    ctx: { effect: () => {} },
+    ctx: { effect: () => {}, workspaceRegistry: createFakeWorkspaceRegistry() },
     load: async () => {},
     selfOf: id => id,
     botOf: id => state.bots[id],

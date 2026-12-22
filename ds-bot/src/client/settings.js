@@ -45,6 +45,7 @@ import {
   ImPage,
   KeptPrivateSection,
   LocalAgentsPage,
+  ModelHubPage,
   NewGroupForm,
   OverviewPage,
   PhonePage,
@@ -75,7 +76,7 @@ const NAV_GROUPS = [
     id: 'models',
     label: 'Models',
     icon: 'models',
-    pages: [['models', 'Providers'], ['local-agents', 'Local agents'], ['bot-models', 'Bot models'], ['deepseek-services', 'DeepSeek services']],
+    pages: [['model-hub', 'API & subscriptions'], ['models', 'Providers'], ['local-agents', 'Local agents'], ['bot-models', 'Bot models'], ['deepseek-services', 'DeepSeek services']],
     section: 'main',
   },
   {
@@ -716,6 +717,7 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
     .catch(failure => { setError(failure?.message ?? String(failure)); return false })
 
   const hasProviders = actions.providers !== undefined
+  const hasProviderHub = actions.providerHub !== undefined
   const hasServices = actions.deepseekServices !== undefined
   const hasSurface = typeof actions.setSurface === 'function'
   const hasAccount = hasSection(dsh, 'account')
@@ -724,7 +726,8 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
   const hasWebSearch = hasSection(dsh, 'web-search')
   const hasEngineDiagnostics = hasSection(dsh, 'engine-diagnostics')
   const ownWindow = dsh?.ownWindow ?? (dsh === undefined)
-  const pageAvailable = key => (key !== 'models' || actions.providers !== undefined)
+  const pageAvailable = key => (key !== 'model-hub' || hasProviderHub)
+    && (key !== 'models' || actions.providers !== undefined)
     && (key !== 'deepseek-services' || actions.deepseekServices !== undefined)
     && (key !== 'account' || hasAnyAccount)
     && (key !== 'web-search' || hasWebSearch)
@@ -732,7 +735,7 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
   const groups = useMemo(() => NAV_GROUPS.map(group => ({
     ...group,
     pages: group.pages.filter(([key]) => pageAvailable(key)),
-  })).filter(group => group.pages.length > 0), [hasProviders, hasServices, hasAnyAccount, hasWebSearch, ownWindow])
+  })).filter(group => group.pages.length > 0), [hasProviders, hasProviderHub, hasServices, hasAnyAccount, hasWebSearch, ownWindow])
 
   const extra = dshPages(dsh)
   const [rawSectionId, rawSubTarget] = typeof id === 'string' && (page === 'dsh' || page === 'plugins') ? id.split(':', 2) : [id, undefined]
@@ -1308,6 +1311,7 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
     switch (key) {
       case 'general': return h(GeneralPage, { roster, actions, run, dsh, openAdvanced: advancedToken })
       case 'shortcuts': return h(ShortcutsPage, { roster, actions, surfaceMode: dsh?.surfaceMode ?? 'bot', Section: SetSection, Row: SetRow, resetFilterToken: shortcutsResetToken })
+      case 'model-hub': return h(ModelHubPage, { actions, roster, Section: SetSection, readOnly: Boolean(roster?.readOnly) })
       case 'models': return h(ProvidersPage, { actions, roster, Section: SetSection })
       case 'local-agents': return h(LocalAgentsPage, { run, Section: SetSection, Row: SetRow, readOnly: Boolean(roster?.readOnly) })
       // A preset opens the page afresh each time search offers it.

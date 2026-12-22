@@ -4847,6 +4847,10 @@ const WIKI_KO = {
   "Personal memory": "개인 메모리",
   "Edit project": "프로젝트 편집",
   "Register a project (stored outside the repo)": "프로젝트 등록 (저장소 외부에 보관)",
+  "Add a DSH workspace project": "DSH 워크스페이스 프로젝트 추가",
+  "Projects follow DeepSeek Harness workspaces. Adding or deleting here stays in sync both ways.": "프로젝트는 DeepSeek Harness 워크스페이스와 동기화됩니다. 여기서 추가하거나 삭제하면 양방향으로 반영됩니다.",
+  "Folder is managed by the DSH workspace.": "폴더는 DSH 워크스페이스에서 관리됩니다.",
+  "This removes \"{name}\" and its DeepSeek Harness workspace registration. Files, Sessions, and Wiki notes remain.": "\"{name}\" 및 DeepSeek Harness 워크스페이스 등록을 제거합니다. 파일, 세션, Wiki 노트는 유지됩니다.",
   "Project name": "프로젝트 이름",
   "e.g. Turna": "예: Turna",
   "Approval policy": "승인 정책",
@@ -5004,3 +5008,29 @@ const PROACTIVE_KO = {
   "Save path": "Save path"
 }
 Object.assign(KO, PROACTIVE_KO)
+Object.assign(KO, {
+  "A provider needs at least one model before it can serve chats.": "제공자가 채팅에 사용되려면 모델이 하나 이상 필요합니다.",
+  "API & subscription providers": "API 및 구독 제공자",
+  "API & subscriptions": "API 및 구독",
+  "API keys": "API 키",
+  "Add model": "모델 추가",
+  "Choose a model to test": "테스트할 모델을 선택하세요",
+  "Edit {name}": "{name} 편집",
+  "Engine route sync failed: {message}": "엔진 경로 동기화 실패: {message}",
+  "Enter a name for the provider": "제공자 이름을 입력하세요",
+  "Fetched {count} models": "{count}개 모델을 가져왔습니다",
+  "Keys are stored in DS Bot's secret vault and stay out of engine settings.": "키는 DS Bot의 비밀 보관함에만 저장되며 엔진 설정에는 기록되지 않습니다.",
+  "Model ID": "모델 ID",
+  "No models were returned": "반환된 모델이 없습니다",
+  "No models yet. Fetch models or add at least one model id.": "아직 모델이 없습니다. 모델을 가져오거나 모델 ID를 하나 이상 추가하세요.",
+  "No providers are configured. Add an API key provider or connect a subscription plan; nothing is pre-filled with DeepSeek.": "구성된 제공자가 없습니다. API 키 제공자를 추가하거나 구독 플랜을 연결하세요. DeepSeek은 기본으로 미리 설정되지 않습니다.",
+  "Not available on this host": "이 호스트에서는 사용할 수 없습니다",
+  "OAuth subscription accounts": "OAuth 구독 계정",
+  "Remove saved key": "저장된 키 제거",
+  "Remove {model}": "{model} 제거",
+  "Remove {name}? The key and engine route are deleted.": "{name}을(를) 제거할까요? 키와 엔진 경로도 삭제됩니다.",
+  "Sign in with your ChatGPT account.": "ChatGPT 계정으로 로그인합니다.",
+  "Sign in with your SpaceXSI account.": "SpaceXSI 계정으로 로그인합니다.",
+  "Start with a blank setup": "빈 상태로 시작",
+  "Subscription plans": "구독 플랜"
+})

@@ -699,6 +699,7 @@ test('SettingsPalette failure in SettingsDialog is caught locally without unmoun
               export const ImPage = ok('im')
               export const KeptPrivateSection = ok('kept-private')
               export const LocalAgentsPage = ok('local-agents')
+              export const ModelHubPage = ok('model-hub')
               export const NewGroupForm = ok('new-group')
               export const PhonePage = ok('phone')
               export const PluginsPage = ok('plugins')

@@ -164,6 +164,7 @@ export function SettingsDialog(props) {
         mod.SettingsPalette?.preload?.()
         mod.AppearancePage?.preload?.()
         mod.BotModelsPage?.preload?.()
+        mod.ModelHubPage?.preload?.()
         mod.ProvidersPage?.preload?.()
         mod.ShortcutsPage?.preload?.()
         // One level into Team: a Bot's or a group's page, and New Bot.

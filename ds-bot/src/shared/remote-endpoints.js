@@ -46,6 +46,7 @@ export const TEAM_ENDPOINTS = new Set([
   'proactive-idle-remove', 'proactive-idle-run', 'proactive-inspect',
   'proactive-outsider', 'proactive-self-maintenance', 'proactive-state',
   'provider-detail', 'provider-key', 'provider-models', 'provider-remove', 'provider-save', 'provider-test',
+  'provider-hub', 'provider-hub-discover', 'provider-hub-remove', 'provider-hub-save', 'provider-hub-test',
   'projects-create', 'projects-delete', 'projects-list', 'projects-update',
   'providers', 'purge-recycled-bot', 'push-register', 'push-unregister', 'remove-agent',
   'repo-stars', 'recover-session', 'recycle-bot', 'resume', 'resume-room-pause', 'resume-work',

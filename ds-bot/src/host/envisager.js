@@ -143,7 +143,10 @@ function pathToNode(tree, nodeId) {
 }
 
 export function envisagerRoutes(rt) {
-  const requireReady = async () => { await rt.load() }
+  const requireReady = async () => {
+    await rt.load()
+    await rt.projectsReady?.()
+  }
   return {
     'envisager-state': {
       readOnly: true,

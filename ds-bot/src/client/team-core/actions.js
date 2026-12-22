@@ -404,6 +404,11 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     efforts: ref => call('efforts', { ref }),
     // Model providers and their API keys; DSH keeps them, and a key only travels to the host.
     providers: () => call('providers'),
+    providerHub: () => call('provider-hub'),
+    providerHubSave: body => after(call('provider-hub-save', body)),
+    providerHubRemove: id => after(call('provider-hub-remove', { id })),
+    providerHubDiscover: body => call('provider-hub-discover', body),
+    providerHubTest: body => call('provider-hub-test', body),
     chatgpt: () => call('chatgpt'),
     chatgptSignIn: body => call('chatgpt-sign-in', body),
     chatgptCancel: () => call('chatgpt-cancel'),
@@ -1541,7 +1546,7 @@ export function startComputerBridge({
 // Canonical settings page ids recognized by `selectPanel` in standalone mode.
 export const SETTINGS_PANEL_IDS = new Set([
   'overview', 'account', 'general', 'shortcuts', 'appearance',
-  'models', 'local-agents', 'bot-models', 'deepseek-services',
+  'model-hub', 'models', 'local-agents', 'bot-models', 'deepseek-services',
   'bots', 'groups', 'schedules',
   'connectors', 'im', 'phone', 'api',
   'computer', 'browser', 'web-search', 'capabilities', 'secrets',

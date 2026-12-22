@@ -4273,6 +4273,10 @@ const WIKI_ZH = {
   "Personal memory": "个人记忆",
   "Edit project": "编辑项目",
   "Register a project (stored outside the repo)": "注册项目（集中存储，不写入代码仓库）",
+  "Add a DSH workspace project": "添加 DSH 工作区项目",
+  "Projects follow DeepSeek Harness workspaces. Adding or deleting here stays in sync both ways.": "项目与 DeepSeek Harness 工作区保持同步；在这里新增或删除都会双向同步。",
+  "Folder is managed by the DSH workspace.": "文件夹路径由 DSH 工作区管理。",
+  "This removes \"{name}\" and its DeepSeek Harness workspace registration. Files, Sessions, and Wiki notes remain.": "这将移除「{name}」及其 DeepSeek Harness 工作区注册。文件、会话和 Wiki 笔记都会保留。",
   "Project name": "项目名称",
   "e.g. Turna": "例如：Turna",
   "Approval policy": "审批策略",
@@ -4430,3 +4434,29 @@ const PROACTIVE_ZH = {
   "Save path": "保存路径"
 }
 Object.assign(ZH, PROACTIVE_ZH)
+Object.assign(ZH, {
+  "A provider needs at least one model before it can serve chats.": "服务商至少需要一个模型才能参与对话。",
+  "API & subscription providers": "API 与订阅服务商",
+  "API & subscriptions": "API 与订阅",
+  "API keys": "API 密钥",
+  "Add model": "添加模型",
+  "Choose a model to test": "请选择要测试的模型",
+  "Edit {name}": "编辑 {name}",
+  "Engine route sync failed: {message}": "同步引擎路由失败：{message}",
+  "Enter a name for the provider": "请填写服务商名称",
+  "Fetched {count} models": "已获取 {count} 个模型",
+  "Keys are stored in DS Bot's secret vault and stay out of engine settings.": "密钥仅保存在 DS Bot 的密钥库中，不会写入引擎设置。",
+  "Model ID": "模型 ID",
+  "No models were returned": "接口没有返回模型",
+  "No models yet. Fetch models or add at least one model id.": "还没有模型。请获取模型列表，或至少添加一个模型 ID。",
+  "No providers are configured. Add an API key provider or connect a subscription plan; nothing is pre-filled with DeepSeek.": "还没有配置任何服务商。添加 API 密钥服务商或连接订阅套餐；默认不会预置 DeepSeek。",
+  "Not available on this host": "当前主机不支持",
+  "OAuth subscription accounts": "OAuth 订阅账号",
+  "Remove saved key": "移除已保存的密钥",
+  "Remove {model}": "移除 {model}",
+  "Remove {name}? The key and engine route are deleted.": "移除 {name}？对应的密钥和引擎路由都会被删除。",
+  "Sign in with your ChatGPT account.": "使用你的 ChatGPT 账号登录。",
+  "Sign in with your SpaceXSI account.": "使用你的 SpaceXSI 账号登录。",
+  "Start with a blank setup": "从空白状态开始",
+  "Subscription plans": "订阅套餐"
+})
