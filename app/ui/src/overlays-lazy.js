@@ -23,7 +23,7 @@ const useDefaultSidebarPref = () => 'open'
 const useDefaultFalse = () => false
 const useDefaultNull = () => null
 
-export const coversConversation = ui => Boolean(ui.newChat) || ui.inbox === true || ui.envisager === true || ui.wiki === true
+export const coversConversation = ui => Boolean(ui.newChat) || ui.inbox === true || ui.envisager === true || ui.wiki === true || ui.proactive === true
 
 function lazyOverlay(load, exportName, chunkPattern) {
   return createRetryableLazy(createChunkLoader(load, chunkPattern), mod => mod[exportName])
@@ -82,6 +82,19 @@ const LazyWikiPane = lazyOverlay(
     return mod
   },
   'WikiPane',
+  /\/inbox(?:-[^/?#]+)?\.js(?:$|[?#])/i,
+)
+let proactiveStyled = false
+const LazyProactivePane = lazyOverlay(
+  async () => {
+    const mod = await import('../../../ds-bot/src/client/inbox.js')
+    if (!proactiveStyled && mod.PROACTIVE_CSS) {
+      proactiveStyled = true
+      installStyles(mod.PROACTIVE_CSS, 'proactive')
+    }
+    return mod
+  },
+  'ProactivePane',
   /\/inbox(?:-[^/?#]+)?\.js(?:$|[?#])/i,
 )
 const LazyCommandPalette = lazyOverlay(
@@ -309,7 +322,7 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
     && settledClaimVersion !== rnCurrent
     && typeof actions.claimReleaseNotes === 'function'
   const showNotice = roster.ready === true && roster.telemetryPrompt === true && !noticeDismissed
-    && !settings && !ui.settings && !ui.signIn && !owner && !ui.newChat && !ui.palette && !ui.inbox && !ui.envisager && !ui.wiki && !ui.voice && !ui.exchange && !ui.groupSearch && !ui.shortcuts && !opening
+    && !settings && !ui.settings && !ui.signIn && !owner && !ui.newChat && !ui.palette && !ui.inbox && !ui.envisager && !ui.wiki && !ui.proactive && !ui.voice && !ui.exchange && !ui.groupSearch && !ui.shortcuts && !opening
     && !ui.groupActivity && !ui.releaseNotes && !releaseNotesOpen && !releaseNotesTarget && !releaseNotesPendingHere
   const [noticeOpen, noticeLeaving] = useLinger(showNotice ? 'notice' : null, DIALOG_EXIT_MS)
 
@@ -326,6 +339,7 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
     && !ui.inbox
     && !ui.envisager
     && !ui.wiki
+    && !ui.proactive
     && !ui.palette
     && !ui.groupSearch
     && !ui.exchange
@@ -420,13 +434,17 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
       onDismiss: () => actions.closeInbox?.(), actions,
     }, createPortal(wrap(h(LazyInboxPane, { paneLeft: layout.column, modal: !ui.settings && !settings, roster, actions, useSessions, useWork, useComputer, useSessionStatus, useBotCompletions, useBrowserHolds, useBrowserTabs, useBrowserPages })), document.body)) : null,
     ui.envisager === true && !ui.newChat && ui.inbox !== true ? h(OverlayBoundary, {
-      name: 'envisager', reset: 'envisager',
+      name: 'envisager', reset: `envisager:${ui.envisagerTreeId ?? ''}`,
       onDismiss: () => actions.closeEnvisager?.(), actions,
-    }, createPortal(wrap(h(LazyEnvisagerPane, { paneLeft: layout.column, roster, actions })), document.body)) : null,
+    }, createPortal(wrap(h(LazyEnvisagerPane, { paneLeft: layout.column, roster, actions, initialTreeId: ui.envisagerTreeId ?? null })), document.body)) : null,
     ui.wiki === true && !ui.newChat && ui.inbox !== true && ui.envisager !== true ? h(OverlayBoundary, {
       name: 'wiki', reset: 'wiki',
       onDismiss: () => actions.closeWiki?.(), actions,
     }, createPortal(wrap(h(LazyWikiPane, { paneLeft: layout.column, actions })), document.body)) : null,
+    ui.proactive === true && !ui.newChat && ui.inbox !== true && ui.envisager !== true && ui.wiki !== true ? h(OverlayBoundary, {
+      name: 'proactive', reset: 'proactive',
+      onDismiss: () => actions.closeProactive?.(), actions,
+    }, createPortal(wrap(h(LazyProactivePane, { paneLeft: layout.column, roster, actions })), document.body)) : null,
     ui.palette ? h(OverlayBoundary, {
       name: 'palette', reset: paletteToken,
       onDismiss: () => actions.closePalette?.(paletteToken), actions,

@@ -554,7 +554,7 @@ export function install(rt) {
 
     const selfId = rt.selfOf?.(sessionId) ?? sessionId
     const bot = rt.botOf?.(selfId) ?? rt.state?.bots?.[selfId]
-    if (!bot || isPrivateBot(bot)) {
+    if (!bot || isPrivateBot(bot) || bot.ephemeral?.outsider === true) {
       frozenBlocks.set(sessionId, '')
       return ''
     }

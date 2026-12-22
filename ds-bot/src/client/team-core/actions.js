@@ -135,14 +135,16 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
   }
   return {
     // The pane starts at the rail's edge, so a floating drawer would stick out from under it.
-    openNewChat: (mode, sectionId = null) => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), newChat: mode, newChatSection: sectionId ?? null, inbox: false, inboxTarget: null, envisager: false, wiki: false, menu: null, palette: null, leftDrawer: false })) },
+    openNewChat: (mode, sectionId = null) => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), newChat: mode, newChatSection: sectionId ?? null, inbox: false, inboxTarget: null, envisager: false, envisagerTreeId: null, wiki: false, proactive: false, menu: null, palette: null, leftDrawer: false })) },
     // The inbox page sits over the conversation column like New chat (inbox.js).
-    openInbox: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), inbox: true, inboxTarget: null, envisager: false, wiki: false, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
+    openInbox: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), inbox: true, inboxTarget: null, envisager: false, envisagerTreeId: null, wiki: false, proactive: false, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
     closeInbox: () => { ui.set(state => (state.inbox ? { ...state, inbox: false, inboxTarget: null } : state)) },
-    openEnvisager: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), envisager: true, wiki: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
-    closeEnvisager: () => { ui.set(state => (state.envisager ? { ...state, envisager: false } : state)) },
-    openWiki: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), wiki: true, envisager: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
+    openEnvisager: (treeId = null) => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), envisager: true, envisagerTreeId: typeof treeId === 'string' && treeId ? treeId : null, wiki: false, proactive: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
+    closeEnvisager: () => { ui.set(state => (state.envisager ? { ...state, envisager: false, envisagerTreeId: null } : state)) },
+    openWiki: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), wiki: true, envisager: false, envisagerTreeId: null, proactive: false, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
     closeWiki: () => { ui.set(state => (state.wiki ? { ...state, wiki: false } : state)) },
+    openProactive: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), proactive: true, wiki: false, envisager: false, envisagerTreeId: null, inbox: false, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
+    closeProactive: () => { ui.set(state => (state.proactive ? { ...state, proactive: false } : state)) },
     setChatCovered: covered => ui.set(state => (Boolean(state.chatCovered) === Boolean(covered) ? state : { ...state, chatCovered: Boolean(covered) })),
     finishMessageJump: (jump) => { if (jump) ui.set(state => (state.messageJump === jump ? { ...state, messageJump: null } : state)) },
     openPalette: (query = '') => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), palette: { query, token: Date.now() }, newChat: null, menu: null })) },
@@ -198,7 +200,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
         return { ...state, details: id, view, task: null, renaming: false, tab: null }
       })
     },
-    showDetails: (id, tab = null) => { ui.set(state => ({ ...state, inbox: false, envisager: false, wiki: false, details: id, view: 'details', renaming: false, tab, panelYield: yieldTo(state, 'details') })) },
+    showDetails: (id, tab = null) => { ui.set(state => ({ ...state, inbox: false, envisager: false, wiki: false, proactive: false, details: id, view: 'details', renaming: false, tab, panelYield: yieldTo(state, 'details') })) },
     // Opening the conversation would move focus to its composer and blur the name field.
     renameBot: (id) => { ui.set(state => ({ ...state, details: id, view: 'details', renaming: true, tab: null, panelYield: yieldTo(state, 'details') })) },
     openSettings,
@@ -365,7 +367,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     closeExchange: () => { ui.set(state => (state.exchange ? { ...state, exchange: null } : state)) },
     closeOverlay: () => {
       ui.set((state) => {
-        const keepPanel = Boolean(state.newChat || state.exchange || state.inbox || state.envisager || state.wiki)
+        const keepPanel = Boolean(state.newChat || state.exchange || state.inbox || state.envisager || state.wiki || state.proactive)
         return {
           ...state,
           newChat: null,
@@ -373,7 +375,9 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
           exchange: null,
           inbox: false,
           envisager: false,
+          envisagerTreeId: null,
           wiki: false,
+          proactive: false,
           groupActivity: null,
           details: keepPanel ? state.details : null,
           ...(keepPanel || state.rightPanel === undefined ? {} : { rightPanel: null }),
@@ -1087,6 +1091,7 @@ export function createBrowserController({
           inbox: false,
           envisager: false,
           wiki: false,
+          proactive: false,
           details: currentTarget.detailsId,
           view: 'browser',
           renaming: false,
@@ -1317,6 +1322,7 @@ export function createBrowserController({
       inbox: false,
       envisager: false,
       wiki: false,
+      proactive: false,
       details: target.detailsId,
       view: 'browser',
       renaming: false,

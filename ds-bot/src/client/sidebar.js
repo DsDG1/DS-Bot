@@ -27,6 +27,7 @@ import { LAYER } from './ui/layers.js'
 import { InboxEntry, waitLineOf, waitsOf } from './inbox-summary.js'
 import { EnvisagerEntry } from './envisager-entry.js'
 import { WikiEntry } from './wiki-entry.js'
+import { ProactiveEntry } from './proactive-entry.js'
 import { awayText, minutesLabel, statusFacts, useMinuteNow, waitText } from './bot-status.js'
 
 // Maximum retries to collapse DSH's own sidebar before stopping, so a shell that
@@ -826,6 +827,7 @@ export function TeamSidebar(props) {
   const inboxOpen = useUi(value => value.inbox === true)
   const envisagerOpen = useUi(value => value.envisager === true)
   const wikiOpen = useUi(value => value.wiki === true)
+  const proactiveOpen = useUi(value => value.proactive === true)
   const [tempOpen, setTempOpen] = useState(false)
   const [archivedOpen, setArchivedOpen] = useState(false)
   props.useRegistry(value => value)
@@ -1617,6 +1619,11 @@ export function TeamSidebar(props) {
         if (leftDrawerRef.current) actions.setLeftDrawer?.(false)
         return result
       },
+      openProactive: () => {
+        const result = actions.openProactive?.()
+        if (leftDrawerRef.current) actions.setLeftDrawer?.(false)
+        return result
+      },
     }
   }, [actions])
   const useBotCompletions = props.useBotCompletions ?? useFalse
@@ -1659,6 +1666,7 @@ export function TeamSidebar(props) {
         h(InboxEntry, { roster, open: inboxOpen, actions: rowActions }),
         h(EnvisagerEntry, { open: envisagerOpen, actions: rowActions }),
         h(WikiEntry, { open: wikiOpen, actions: rowActions }),
+        h(ProactiveEntry, { open: proactiveOpen, actions: rowActions }),
         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
         h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': t('Collapse sidebar'), title: t('Collapse sidebar'), onClick: onToggle }, h(SidebarIcon)))
     : h('div', { className: 'bt-rail-top' },
@@ -1674,6 +1682,7 @@ export function TeamSidebar(props) {
         h(InboxEntry, { roster, open: inboxOpen, rail: true, actions: rowActions }),
         h(EnvisagerEntry, { open: envisagerOpen, rail: true, actions: rowActions }),
         h(WikiEntry, { open: wikiOpen, rail: true, actions: rowActions }),
+        h(ProactiveEntry, { open: proactiveOpen, rail: true, actions: rowActions }),
         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
         h(AccountLauncher, { seat: false, roster, actions }),
         h(PluginsButton, { actions }),

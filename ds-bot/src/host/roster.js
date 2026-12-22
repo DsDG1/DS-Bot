@@ -660,6 +660,7 @@ export function install(rt) {
     const worktreeBranch = clipStr(raw.worktreeBranch, 160)
     const worktreeBaseDir = clipStr(raw.worktreeBaseDir, 500)
     const recycleOnComplete = raw.recycleOnComplete !== false
+    const outsider = raw.outsider === true
     return {
       ...(roomId ? { roomId } : {}),
       ...(goalId ? { goalId } : {}),
@@ -668,6 +669,7 @@ export function install(rt) {
       ...(worktreePath ? { worktreePath } : {}),
       ...(worktreeBranch ? { worktreeBranch } : {}),
       ...(worktreeBaseDir ? { worktreeBaseDir } : {}),
+      ...(outsider ? { outsider: true } : {}),
       recycleOnComplete,
     }
   }

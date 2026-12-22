@@ -92,7 +92,7 @@ function statusLabel(status) {
   return t('Exploring')
 }
 
-export function EnvisagerPane({ paneLeft, roster, actions }) {
+export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
   const [tab, setTab] = useState('explore')
   const [loadingState, setLoadingState] = useState(true)
   const [busy, setBusy] = useState('')
@@ -181,6 +181,10 @@ export function EnvisagerPane({ paneLeft, roster, actions }) {
     void refreshState()
     paneRef.current?.focus?.()
   }, [refreshState])
+
+  useEffect(() => {
+    if (initialTreeId) void handleOpenTree(initialTreeId)
+  }, [initialTreeId])
 
   // Escape closes the overlay unless a nested dialog or input is handling it.
   useEffect(() => {

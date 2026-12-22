@@ -30,6 +30,7 @@ import { InboxEntry, InboxIcon, inboxItems, isInboxOnlySecret, secretRequestOf, 
 export { InboxEntry, InboxIcon, inboxItems, waitLineOf, waitsOf }
 export { EnvisagerPane, ENVISAGER_CSS } from './envisager.js'
 export { WikiPane, WIKI_CSS } from './wiki.js'
+export { ProactivePane, PROACTIVE_CSS } from './proactive.js'
 
 const NONE = []
 const useNothing = () => undefined
@@ -99,12 +100,18 @@ function resolvePayload(item, bot, roster, hooks) {
     case 'room-paused':
     case 'blocked': return true
     case 'learning': return (roster.learning?.[item.botId] ?? NONE).find(entry => entry.id === item.ref) ?? null
+    case 'proactive': return item.text ? true : null
     default: return null
   }
 }
 
 // A card asked in a group lives in that group's chat, not in the member's own.
 function openItem(item, actions) {
+  if (item.kind === 'proactive') {
+    actions.closeInbox?.()
+    actions.openProactive?.()
+    return
+  }
   if (item.roomId !== undefined) {
     actions.openSession(item.roomId)
     actions.closeInbox?.()

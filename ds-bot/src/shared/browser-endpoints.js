@@ -40,6 +40,11 @@ export const BROWSER_ALLOWED = new Set([
   'wiki-state', 'wiki-read', 'wiki-search', 'wiki-journal', 'wiki-write',
   'wiki-revert', 'wiki-negative-add', 'wiki-negative-remove',
   'wiki-proposal-answer', 'wiki-clear-cache',
+  // Proactive inspector, outsider review, idle pool, and self-maintenance
+  'proactive-state', 'proactive-config', 'proactive-inspect', 'proactive-outsider',
+  'proactive-finding-act', 'proactive-finding-delete', 'proactive-clear-dismissed',
+  'proactive-digest', 'proactive-idle-add', 'proactive-idle-remove',
+  'proactive-idle-run', 'proactive-self-maintenance',
   // Bot browser handoff controls
   'browser-frame', 'browser-takeover', 'browser-give-back', 'browser-stop',
 ])

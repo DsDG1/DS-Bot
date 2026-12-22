@@ -34,6 +34,7 @@ import { envisagerRoutes } from './envisager.js'
 import { ephemeralRoutes } from './ephemeral-lifecycle.js'
 import { projectRoutes } from './projects.js'
 import { wikiRoutes } from './wiki.js'
+import { proactiveRoutes } from './proactive.js'
 
 // Remaining inline `switch (endpoint)` cases in `handle()` below. Kept in exact parity with
 // the AST of `switch (endpoint)` (guarded by `test/channel-registry.test.js`) and ratcheted
@@ -824,6 +825,7 @@ export function install(rt) {
   registerChannelRoutes('ephemeral', ephemeralRoutes(rt))
   registerChannelRoutes('projects', projectRoutes(rt))
   registerChannelRoutes('wiki', wikiRoutes(rt))
+  registerChannelRoutes('proactive', proactiveRoutes(rt))
   registerChannelRoutes('session-recovery', sessionRecoveryRoutes(rt))
   registerChannelRoutes('bot-retention', {
     'recycle-bot': {

@@ -126,6 +126,20 @@ docker compose up -d
 - 路由：`registerChannelRoutes('projects', ...)` 与 `registerChannelRoutes('wiki', ...)` 共 14 个端点，同步加入 `remote-endpoints.js` 与 `browser-endpoints.js`；桌面端经 `inbox.js` 重导出并由 `overlays-lazy.js` 按需懒加载（未扩充跨包白名单）。
 - 测试：`ds-bot/test/wiki-projects.test.js`。
 
+### 7. 主动感知、节制推送、角色路由、闲置池与半月自维护（仅 Web 端）
+
+- 数据目录：全部保存于 `<home>/proactive/`（`config.json`、`findings.json`、`idle-pool.json`），不修改 `state.json` 或代码仓库，暂不接入 IM。
+- 核心模块：
+  - `ds-bot/src/host/proactive-policy.js`（5 档通知节制 `quiet / daily / active / autonomous / dnd`、跨午夜免打扰判定、`idlePool` 时段与每日 Token 红线闸门、角色模型路由）
+  - `ds-bot/src/host/proactive.js`（静默优先项目体检、零历史局外人体验、每日简报汇总、闲置任务池、只读半月上游维护报告，并经 `rt.addInboxSource` 动态受节制策略过滤注入 Inbox）
+  - `ds-bot/src/client/proactive-entry.js` & `ds-bot/src/client/proactive.js`（侧栏独立入口与「动态 / 体检与体验 / 闲置池 / 策略与模型」四页工作台）
+- 联动改动：
+  - `roster.js` / `wiki.js` / `tools.js`：支持 `ephemeral.outsider`（`wikiPromptBlock` 对局外人临时工严格返回空字符串）及 `create_bot` 自动读取 `rt.modelForRole(ephemeral_role)`；
+  - `envisager.js` 支持 `initialTreeId` 从主动发现卡片一键跳转到新建许愿树；
+  - `inbox.js` 兼容 `kind: 'proactive'` 点击直达主动巡检中心，并重导出 `ProactivePane` / `PROACTIVE_CSS` 供桌面端 `overlays-lazy.js` 按需懒加载（零跨包白名单扩充）。
+- 路由：`registerChannelRoutes('proactive', proactiveRoutes(rt))` 共 12 个端点，同步加入 `remote-endpoints.js` 与 `browser-endpoints.js`。
+- 测试：`ds-bot/test/proactive.test.js`。
+
 ## 登录实现方式与上游风险
 
 该功能通过包装 DSH 的 `ctx.connection` 服务方法实现，没有修改 `/usr/local/lib/node_modules` 下的 DSH 文件：
@@ -173,6 +187,7 @@ docker compose up -d
    - `ds-bot/src/client/envisager.js`、`envisager-entry.js`，以及 `team-core/store.js`、`team-core/actions.js`、`sidebar.js`、`overlays.js`、`client/index.js`、`app/ui/src/overlays-lazy.js` 和六种语言文案中的 Envisager 接线
    - `ds-bot/src/host/ephemeral-worktree.js`、`ephemeral-lifecycle.js`、`ds-bot/test/ephemeral-lifecycle.test.js`，以及 `roster.js`、`tools.js`、`goals.js`、`sidebar.js`、`context-menu.js` 中的临时工闭环接线
    - `ds-bot/src/host/projects.js`、`wiki.js`、`ds-bot/test/wiki-projects.test.js`、`ds-bot/src/client/wiki.js`、`wiki-entry.js`，以及 `prompt.js`、`envisager*.js`、`ephemeral-lifecycle.js`、`overlays*.js` 中的项目与 Living Wiki 接线
+   - `ds-bot/src/host/proactive-policy.js`、`proactive.js`、`ds-bot/test/proactive.test.js`、`ds-bot/src/client/proactive.js`、`proactive-entry.js`，以及 `inbox.js`、`sidebar.js`、`overlays*.js`、`tools.js` 中的主动感知与节制策略接线
    - `ds-bot/src/client/kept-private.js` 中的 `RecycleBinSection`、Settings/Bot Settings 接线和六种语言文案
    - `app/ui/src/settings-pages-lazy.js`：`RecycleBinSection` 的 lazy export
    - `docker/.env.example`：账号和保留期环境变量注释

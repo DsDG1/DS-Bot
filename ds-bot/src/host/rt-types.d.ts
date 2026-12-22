@@ -1114,6 +1114,8 @@ export interface HostRuntime {
   missingKeys: any
   /** @owner src/host/mobile.js */
   mobileEndpoint: any
+  /** @owner src/host/proactive.js */
+  modelForRole: any
   /** @owner src/host/bot-tasks.js */
   moveForegroundToBackground: any
   /** @owner src/host/dsh-adapter.js */
@@ -1322,6 +1324,30 @@ export interface HostRuntime {
   privateClash: any
   /** @owner src/host/privacy.js */
   privateOwnerOf: any
+  /** @owner src/host/proactive.js */
+  proactiveActFinding: any
+  /** @owner src/host/proactive.js */
+  proactiveBuildDigest: any
+  /** @owner src/host/proactive.js */
+  proactiveClearDismissed: any
+  /** @owner src/host/proactive.js */
+  proactiveDeleteFinding: any
+  /** @owner src/host/proactive.js */
+  proactiveIdleAdd: any
+  /** @owner src/host/proactive.js */
+  proactiveIdleRemove: any
+  /** @owner src/host/proactive.js */
+  proactiveIdleRun: any
+  /** @owner src/host/proactive.js */
+  proactiveRunInspection: any
+  /** @owner src/host/proactive.js */
+  proactiveRunOutsider: any
+  /** @owner src/host/proactive.js */
+  proactiveRunSelfMaintenance: any
+  /** @owner src/host/proactive.js */
+  proactiveSetConfig: any
+  /** @owner src/host/proactive.js */
+  proactiveState: any
   /** @owner src/host/bot-code-mode.js */
   projectCodeModeHistory: any
   /** @owner src/host/projects.js */

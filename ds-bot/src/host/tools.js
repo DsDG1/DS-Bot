@@ -1488,7 +1488,8 @@ export function install(rt) {
       avatar: AVATAR_PARAM,
       ephemeral: { type: 'boolean', description: 'Mark this Bot as a task-scoped temporary worker that collapses in the sidebar and recycles automatically when its group Goal finishes.' },
       ephemeral_room: { type: 'string', description: 'Group chat name or id this temporary worker belongs to (defaults to the current group chat when called inside a group).' },
-      ephemeral_role: { type: 'string', description: 'Temporary role such as "executor", "verifier", or "researcher". Keep executors and verifiers separate.' },
+      ephemeral_role: { type: 'string', description: 'Temporary role such as "executor", "verifier", "inspector", "outsider", or "researcher". Keep executors and verifiers separate.' },
+      outsider: { type: 'boolean', description: 'Mark this temporary Bot as a zero-history outsider reviewer that receives no project Wiki or history.' },
       recycle_on_complete: { type: 'boolean', description: 'Recycle this temporary Bot automatically when its group Goal completes (default true).' },
       isolated_worktree: { type: 'boolean', description: 'Create an isolated git worktree branch from work_dir for this temporary worker so parallel edits do not collide.' },
     },
@@ -1518,13 +1519,15 @@ export function install(rt) {
           ephemeral = {
             ...(roomId ? { roomId } : {}),
             ...(typeof args.ephemeral_role === 'string' && args.ephemeral_role.trim() !== '' ? { role: args.ephemeral_role.trim() } : {}),
+            ...(args.outsider === true ? { outsider: true } : {}),
             recycleOnComplete: args.recycle_on_complete !== false,
             ...worktreeMeta,
           }
         }
         const creator = callerBot(exec)
-        const fallbackModels = [state.prefs.defaultBotModel, creator?.model]
-        const bot = await rt.createBot({ name: args.name, role: args.role, instructions: args.instructions, brief: args.brief, avatar: avatar === undefined ? undefined : { image: avatar }, model: args.model, fallbackModels, workDir, effort: args.effort, section: args.section, createdBy: creator?.id, ...(ephemeral ? { ephemeral } : {}) })
+        const routedModel = ephemeral?.role && !args.model ? rt.modelForRole?.(ephemeral.role) : undefined
+        const fallbackModels = [routedModel, state.prefs.defaultBotModel, creator?.model].filter(Boolean)
+        const bot = await rt.createBot({ name: args.name, role: args.role, instructions: args.instructions, brief: args.brief, avatar: avatar === undefined ? undefined : { image: avatar }, model: args.model ?? routedModel, fallbackModels, workDir, effort: args.effort, section: args.section, createdBy: creator?.id, ...(ephemeral ? { ephemeral } : {}) })
         return `Created ${bot.name}${workDir ? `, working in ${workDir}` : ''}${ephemeral ? ' (temporary worker)' : ''}. It is greeting the user now.`
       } catch (error) {
         return `Could not create the Bot: ${error.message}`
