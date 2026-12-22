@@ -43,10 +43,22 @@ export function workerReadAllowArgs() {
   return [...dirs].map(dir => `--allow-fs-read=${dir}`)
 }
 
-let cachedPermissionSupport = null
+const permissionSupportCache = new Map()
+let warnedUnavailable = false
+
+function envCacheKey(env) {
+  if (!env || typeof env !== 'object') return ''
+  return [
+    env.ELECTRON_RUN_AS_NODE ?? '',
+    env.SystemRoot ?? env.SYSTEMROOT ?? '',
+    env.WINDIR ?? '',
+    env.PATH ?? '',
+  ].join('\0')
+}
 
 export function probePermissionFlag(env = {}) {
-  if (cachedPermissionSupport !== null) return cachedPermissionSupport
+  const key = envCacheKey(env)
+  if (permissionSupportCache.has(key)) return permissionSupportCache.get(key)
   try {
     const res = spawnSync(
       process.execPath,
@@ -58,9 +70,19 @@ export function probePermissionFlag(env = {}) {
         windowsHide: true,
       },
     )
-    cachedPermissionSupport = res.status === 0 && !res.error
+    const transient = res.status === null || res.error?.code === 'ETIMEDOUT' || res.error?.code === 'EAGAIN'
+    const supported = res.status === 0 && !res.error
+    if (!transient) permissionSupportCache.set(key, supported)
+    if (!supported && !warnedUnavailable) {
+      warnedUnavailable = true
+      console.warn('ds-bot: Node --permission flag probe failed; QuickJS sandbox workers will run without --permission')
+    }
+    return supported
   } catch {
-    cachedPermissionSupport = false
+    if (!warnedUnavailable) {
+      warnedUnavailable = true
+      console.warn('ds-bot: Node --permission flag probe threw; QuickJS sandbox workers will run without --permission')
+    }
+    return false
   }
-  return cachedPermissionSupport
 }

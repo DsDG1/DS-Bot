@@ -1381,6 +1381,8 @@ export interface HostRuntime {
   /** @owner src/host/proactive.js */
   proactiveIdleRun: any
   /** @owner src/host/proactive.js */
+  proactiveInvalidateCaches: any
+  /** @owner src/host/proactive.js */
   proactiveRunInspection: any
   /** @owner src/host/proactive.js */
   proactiveRunOutsider: any

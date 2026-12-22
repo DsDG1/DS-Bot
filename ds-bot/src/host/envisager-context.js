@@ -2,9 +2,10 @@
 // file/character budgets, and strictly excludes private Bots from scope resolution
 // and memory reads so privacy boundaries match the rest of DS Bot.
 import { execFile as execFileCb } from 'node:child_process'
-import { lstat, readdir, readFile, stat } from 'node:fs/promises'
+import { lstat, readdir, stat } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import { readTextPrefix } from './local-store.js'
 import { openWikiPromptBlock, searchOpenWiki } from './openwiki.js'
 
 const execFile = promisify(execFileCb)
@@ -117,6 +118,12 @@ export function resolveScope(rt, input = {}) {
   if (kind === 'folder') {
     const workDir = normalizeFolderPath(raw.folder ?? raw.workDir)
     if (!workDir) throw Object.assign(new Error('Choose a valid folder path'), { code: 'bot/invalid' })
+    if (rt.inData?.(workDir)) {
+      throw Object.assign(new Error('DS Bot internal data folders cannot be used as Wish Tree context'), { code: 'bot/refused' })
+    }
+    if (rt.privateOwnerOf?.(workDir) !== undefined) {
+      throw Object.assign(new Error('Private Bot folders cannot be used as Wish Tree context'), { code: 'bot/refused' })
+    }
     const out = {
       kind: 'folder',
       workDir,
@@ -150,7 +157,7 @@ async function readDirectoryTree(rootDir) {
   topEntries.sort((a, b) => a.name.localeCompare(b.name))
   for (const entry of topEntries) {
     if (lines.length >= MAX_TREE_ENTRIES) break
-    if (IGNORE_DIRS.has(entry.name)) continue
+    if (IGNORE_DIRS.has(entry.name) || entry.isSymbolicLink()) continue
     if (entry.isDirectory()) {
       lines.push(`${entry.name}/`)
       const subDir = join(rootDir, entry.name)
@@ -158,7 +165,7 @@ async function readDirectoryTree(rootDir) {
       subEntries.sort((a, b) => a.name.localeCompare(b.name))
       for (const sub of subEntries) {
         if (lines.length >= MAX_TREE_ENTRIES) break
-        if (IGNORE_DIRS.has(sub.name)) continue
+        if (IGNORE_DIRS.has(sub.name) || sub.isSymbolicLink()) continue
         lines.push(`  ${sub.name}${sub.isDirectory() ? '/' : ''}`)
       }
     } else {
@@ -176,8 +183,8 @@ async function readDocExcerpts(rootDir) {
     if (used >= MAX_DOC_CHARS) break
     const filePath = join(rootDir, name)
     const info = await lstat(filePath).catch(() => undefined)
-    if (!info?.isFile()) continue
-    const raw = await readFile(filePath, 'utf8').catch(() => '')
+    if (!info?.isFile() || info.isSymbolicLink()) continue
+    const raw = await readTextPrefix(filePath, MAX_DOC_CHARS * 4).catch(() => '')
     if (raw.trim() === '') continue
     const remain = MAX_DOC_CHARS - used
     const excerpt = clip(raw, Math.min(remain, 1_400))
@@ -223,7 +230,9 @@ async function readMemoryExcerpt(rt, resolvedScope) {
   let used = 0
   for (const item of candidates) {
     if (used >= MAX_MEMORY_CHARS) break
-    const raw = await readFile(item.file, 'utf8').catch(() => '')
+    const info = await lstat(item.file).catch(() => undefined)
+    if (!info?.isFile() || info.isSymbolicLink()) continue
+    const raw = await readTextPrefix(item.file, MAX_MEMORY_CHARS * 4).catch(() => '')
     if (raw.trim() === '') continue
     const excerpt = clip(raw, MAX_MEMORY_CHARS - used)
     chunks.push(`### ${item.label}\n${excerpt}`)

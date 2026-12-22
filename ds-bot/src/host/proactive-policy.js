@@ -56,6 +56,14 @@ export function shouldSurfaceInInbox(policy, finding, date = new Date()) {
   return true
 }
 
+function strictNonNegativeInt(value, fallback, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
+  if (value === null || value === undefined || typeof value === 'boolean') return fallback
+  if (typeof value === 'string' && value.trim() === '') return fallback
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < min) return fallback
+  return Math.min(Math.trunc(n), max)
+}
+
 export function canRunIdleTask(idleConfig, todayTokens = 0, date = new Date(), { force = false } = {}) {
   if (force === true) return { allowed: true }
   if (!idleConfig?.enabled) return { allowed: false, reason: 'disabled' }
@@ -64,8 +72,8 @@ export function canRunIdleTask(idleConfig, todayTokens = 0, date = new Date(), {
   if (!isInQuietHours({ quietHoursStart: start, quietHoursEnd: end }, date)) {
     return { allowed: false, reason: 'outside-window' }
   }
-  const limit = Number(idleConfig.dailyTokenLimit)
-  if (Number.isFinite(limit) && limit > 0 && todayTokens >= limit) {
+  const limit = strictNonNegativeInt(idleConfig.dailyTokenLimit, DEFAULT_CONFIG.idlePool.dailyTokenLimit)
+  if (todayTokens >= limit) {
     return { allowed: false, reason: 'budget-reached' }
   }
   return { allowed: true }
@@ -101,7 +109,7 @@ export function normalizeConfig(raw = {}) {
       inspectionsByProject[projectId] = {
         enabled: cfg.enabled === true,
         checks,
-        intervalHours: Number.isFinite(cfg.intervalHours) && cfg.intervalHours >= 1 ? Math.min(Math.trunc(cfg.intervalHours), 168) : 24,
+        intervalHours: strictNonNegativeInt(cfg.intervalHours, 24, { min: 1, max: 168 }),
         lastRunAt: Number.isFinite(cfg.lastRunAt) ? cfg.lastRunAt : null,
       }
     }
@@ -115,17 +123,13 @@ export function normalizeConfig(raw = {}) {
     roleModels,
     idlePool: {
       enabled: idle.enabled === true,
-      dailyTokenLimit: Number.isFinite(Number(idle.dailyTokenLimit)) && Number(idle.dailyTokenLimit) >= 0
-        ? Math.trunc(Number(idle.dailyTokenLimit))
-        : DEFAULT_CONFIG.idlePool.dailyTokenLimit,
+      dailyTokenLimit: strictNonNegativeInt(idle.dailyTokenLimit, DEFAULT_CONFIG.idlePool.dailyTokenLimit, { min: 0 }),
       windowStartHour: clampHour(idle.windowStartHour, DEFAULT_CONFIG.idlePool.windowStartHour),
       windowEndHour: clampHour(idle.windowEndHour, DEFAULT_CONFIG.idlePool.windowEndHour),
     },
     selfMaintenance: {
       enabled: maint.enabled === true,
-      intervalDays: Number.isInteger(Number(maint.intervalDays)) && Number(maint.intervalDays) >= 1
-        ? Math.min(Number(maint.intervalDays), 90)
-        : DEFAULT_CONFIG.selfMaintenance.intervalDays,
+      intervalDays: strictNonNegativeInt(maint.intervalDays, DEFAULT_CONFIG.selfMaintenance.intervalDays, { min: 1, max: 90 }),
       lastRunAt: Number.isFinite(maint.lastRunAt) ? maint.lastRunAt : null,
       ...(typeof maint.repoDir === 'string' && maint.repoDir.trim() !== '' ? { repoDir: maint.repoDir.trim().slice(0, 1000) } : {}),
     },

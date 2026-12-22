@@ -79,7 +79,11 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
   }
 
   function currentActiveSessionIds(bot) {
-    const ids = new Set([validId(bot?.sessionId) ?? validId(bot?.id)].filter(Boolean))
+    const ids = new Set([
+      validId(bot?.sessionId) ?? validId(bot?.id),
+      validId(rt.chatOf?.(bot?.id)),
+      ...openSessions(bot).map(validId),
+    ].filter(Boolean))
     for (const room of roomsOf(bot.id)) ids.add(validId(room.sessions?.[bot.id]))
     return new Set([...ids].filter(Boolean))
   }
@@ -94,7 +98,11 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
   }
 
   function currentEntrySessionIds(entry) {
-    const ids = new Set([validId(entry.bot?.sessionId) ?? validId(entry.bot?.id)].filter(Boolean))
+    const ids = new Set([
+      validId(entry.bot?.sessionId) ?? validId(entry.bot?.id),
+      validId(rt.chatOf?.(entry.id)),
+      ...openSessions(entry.bot).map(validId),
+    ].filter(Boolean))
     for (const room of entry.rooms ?? []) ids.add(validId(room.data?.sessions))
     return new Set([...ids].filter(Boolean))
   }
@@ -126,14 +134,24 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
       clearTimeout(activityTimer)
       activityTimer = undefined
     }
-    await activitySave
-    if (!activityDirty || disposed) return
-    activityDirty = false
-    activitySave = rt.save().catch(error => {
-      activityDirty = true
-      rt.warn?.('ds-bot: saving Bot activity failed: %s', error?.message ?? error)
-    })
-    await activitySave
+    while (activityDirty || activitySave) {
+      if (activitySave) {
+        await activitySave
+        activitySave = undefined
+        if (!activityDirty || disposed) return
+      }
+      if (!activityDirty || disposed) return
+      activityDirty = false
+      const pending = rt.save().catch(error => {
+        activityDirty = true
+        rt.warn?.('ds-bot: saving Bot activity failed: %s', error?.message ?? error)
+        if (!disposed) queueActivitySave()
+      })
+      activitySave = pending
+      await pending
+      if (activitySave === pending) activitySave = undefined
+      if (activityDirty) return
+    }
   }
 
   function noteBotActivity(botId, at = Date.now()) {
@@ -218,7 +236,10 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
 
   function guardResult(reason, automatic) {
     if (automatic) return { recycled: false, reason }
-    throw new Error(GUARD_MESSAGES[reason] ?? 'This Bot cannot be recycled now.')
+    throw Object.assign(new Error(GUARD_MESSAGES[reason] ?? 'This Bot cannot be recycled now.'), {
+      code: 'bot/recycle-guard',
+      reason,
+    })
   }
 
   function snapshotRoom(room, botId) {
@@ -227,10 +248,12 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
       if (value === null || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, botId)) continue
       data[key] = clone(value[botId])
     }
+    const memberIdx = room.members.indexOf(botId)
     return {
       id: room.id,
       name: room.name,
-      memberIndex: Math.max(0, room.members.indexOf(botId)),
+      wasMember: memberIdx >= 0,
+      memberIndex: Math.max(0, memberIdx),
       wasAdmin: room.admin === botId,
       data,
     }
@@ -356,11 +379,11 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const current = botOf(id)
         if (current === undefined) throw new Error('Unknown Bot')
-        const reason = await guard(current, { automatic, now: Date.now() })
+        const reason = await guard(current, { automatic, now })
         if (reason !== undefined) {
           throw Object.assign(new Error(GUARD_MESSAGES[reason]), { code: 'bot/recycle-guard', reason })
         }
-        const entry = buildEntry(current, { automatic, now: Date.now() })
+        const entry = buildEntry(current, { automatic, now })
         const sessionIds = sessionIdsOf(current)
         if (!released) {
           await rt.releaseBot?.(id, [...sessionIds])
@@ -371,7 +394,7 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
         const retry = Object.assign(new Error('Bot changed while recycling'), { retryStage: true })
         const assertFresh = () => {
           if (removalFingerprint(entry) !== fingerprint) throw retry
-          if (synchronousGuard(botOf(id), { automatic, now: Date.now() }) !== undefined) throw retry
+          if (synchronousGuard(botOf(id), { automatic, now }) !== undefined) throw retry
           for (const sessionId of sessionIdsOf(botOf(id))) {
             if (!archived.has(sessionId)) throw retry
           }
@@ -463,7 +486,7 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
       if (room === undefined) continue
       const previousMembers = room.members
       const previousAdmin = room.admin
-      if (!room.members.includes(id)) {
+      if (saved.wasMember !== false && !room.members.includes(id)) {
         room.members = [...room.members]
         room.members.splice(Math.min(saved.memberIndex, room.members.length), 0, id)
       }
@@ -579,19 +602,30 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
 
   async function restoreBot(id) {
     await rt.load()
+    if (purging.has(id) || deleting.has(id)) {
+      throw new Error('This Bot is already being purged or modified.')
+    }
     const entry = (state.recycleBin ?? []).find(item => item?.id === id)
     if (entry === undefined) throw new Error('Unknown recycled Bot')
+    if (entry.purging === true) {
+      throw new Error('This recycled Bot is already being permanently purged and cannot be restored.')
+    }
     const conflict = restoreConflict(entry, false)
     if (conflict !== undefined) throw conflict
-    await restoreEntry(entry)
-    const touched = (entry.rooms ?? []).map(saved => roomOf(saved.id)).filter(Boolean)
-    await followMemberNames(touched)
-    ensurePersistent()
-    await rt.save()
-    rt.syncScopedTools?.()
-    return {
-      restored: true,
-      skippedRoomIds: (entry.rooms ?? []).filter(saved => roomOf(saved.id) === undefined).map(saved => saved.id),
+    deleting.add(id)
+    try {
+      await restoreEntry(entry)
+      const touched = (entry.rooms ?? []).map(saved => roomOf(saved.id)).filter(Boolean)
+      await followMemberNames(touched)
+      ensurePersistent()
+      await rt.save()
+      rt.syncScopedTools?.()
+      return {
+        restored: true,
+        skippedRoomIds: (entry.rooms ?? []).filter(saved => roomOf(saved.id) === undefined).map(saved => saved.id),
+      }
+    } finally {
+      deleting.delete(id)
     }
   }
 
@@ -611,8 +645,55 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
     })
   }
 
-  async function rollbackPurgeRestore(entry, initialRollback) {
-    let rollback = initialRollback
+  function targetedPurgeRollback(entry) {
+    const id = entry.id
+    const prevBot = botOf(id)
+    const prevMainIdx = state.mainBotIds.indexOf(id)
+    const prevEntry = (state.recycleBin ?? []).find(item => item?.id === id)
+    const prevPurging = prevEntry?.purging
+    const roomRestores = []
+    for (const saved of entry.rooms ?? []) {
+      const room = roomOf(saved.id)
+      if (!room) continue
+      const memberIdx = room.members.indexOf(id)
+      const wasAdmin = room.admin === id
+      const removedData = []
+      for (const key of Object.keys(saved.data ?? {})) {
+        const map = room[key]
+        if (map !== null && typeof map === 'object' && !Array.isArray(map) && Object.hasOwn(map, id)) {
+          removedData.push([map, map[id]])
+          delete map[id]
+        }
+      }
+      if (memberIdx >= 0) room.members = room.members.filter(mid => mid !== id)
+      if (wasAdmin) room.admin = null
+      roomRestores.push(() => {
+        if (memberIdx >= 0 && !room.members.includes(id)) {
+          room.members = [...room.members]
+          room.members.splice(Math.min(memberIdx, room.members.length), 0, id)
+        }
+        if (wasAdmin && (room.admin === null || room.admin === undefined)) room.admin = id
+        for (const [map, val] of removedData) map[id] = val
+      })
+    }
+    delete state.bots[id]
+    state.mainBotIds = state.mainBotIds.filter(bid => bid !== id)
+    if (prevEntry) delete prevEntry.purging
+    return () => {
+      if (prevBot !== undefined) state.bots[id] = prevBot
+      if (prevMainIdx >= 0 && !state.mainBotIds.includes(id)) {
+        state.mainBotIds = [...state.mainBotIds]
+        state.mainBotIds.splice(Math.min(prevMainIdx, state.mainBotIds.length), 0, id)
+      }
+      if (prevEntry) {
+        if (prevPurging !== undefined) prevEntry.purging = prevPurging
+        else delete prevEntry.purging
+      }
+      for (const restoreRoom of roomRestores.reverse()) restoreRoom()
+    }
+  }
+
+  async function rollbackPurgeRestore(entry) {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const fingerprint = purgeRollbackFingerprint(entry)
       const retry = Object.assign(new Error('Bot changed while rolling back its purge'), { retryStage: true })
@@ -625,12 +706,9 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
           beforeCommit: assertFresh,
           stage: () => {
             assertFresh()
-            rollback()
-            return () => {
-              rollback = applyRestore(entry, { restoredAt: Date.now(), keepEntry: true, temporaryName: true })
-            }
+            return targetedPurgeRollback(entry)
           },
-          commit: () => { rollback() },
+          commit: () => { targetedPurgeRollback(entry) },
         })
         return
       } catch (error) {
@@ -676,12 +754,16 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
     await rt.load()
     const entry = (state.recycleBin ?? []).find(item => item?.id === id)
     if (entry === undefined) throw new Error('Unknown recycled Bot')
-    if (purging.has(id)) throw new Error('This recycled Bot is already being purged')
+    if (purging.has(id) || deleting.has(id)) throw new Error('This recycled Bot is already being purged')
     purging.add(id)
     try {
-      // Reuse the established permanent-delete path so memory, notes, ledgers,
-      // capabilities and secret scopes all receive their normal cleanup. The bin
-      // entry stays until that delete commits, so an interrupted purge is retryable.
+      // Persist purging tombstone before destructive delete so concurrent restoreBot
+      // or post-crash restarts never resurrect a partially wiped Bot.
+      entry.purging = true
+      await rt.save({ required: true }).catch(() => {
+        delete entry.purging
+        throw new Error('Could not mark recycled Bot as purging')
+      })
       const rollback = await restoreEntry(entry, { purge: true })
       try {
         await deleteBot(id, { allowMain: true, allowPersistent: true })
@@ -689,7 +771,7 @@ export function createBotRetention(rt, { state, deleting, followMemberNames, del
         if (botOf(id) !== undefined && rollback !== undefined) {
           deleting.add(id)
           try {
-            await rollbackPurgeRestore(entry, rollback)
+            await rollbackPurgeRestore(entry)
           } finally {
             deleting.delete(id)
           }

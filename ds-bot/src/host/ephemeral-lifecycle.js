@@ -285,15 +285,6 @@ export function install(rt) {
 
     for (const bot of workers) {
       const eph = bot.ephemeral
-      if (eph?.worktreePath) {
-        const wtResult = await cleanupWorktree({
-          baseDir: eph.worktreeBaseDir,
-          worktreePath: eph.worktreePath,
-          branch: eph.worktreeBranch,
-        }).catch(error => ({ cleaned: false, dirty: false, error: error?.message ?? 'cleanup-failed', path: eph.worktreePath }))
-        worktrees.push({ botId: bot.id, name: bot.name, ...wtResult })
-      }
-
       let done = false
       let lastReason = 'unknown'
       for (let attempt = 0; attempt < retryAttempts; attempt += 1) {
@@ -316,7 +307,19 @@ export function install(rt) {
           break
         }
       }
-      if (!done) deferred.push({ botId: bot.id, name: bot.name, reason: lastReason })
+      if (done) {
+        if (eph?.worktreePath) {
+          const wtResult = await cleanupWorktree({
+            home: rt.home,
+            baseDir: eph.worktreeBaseDir,
+            worktreePath: eph.worktreePath,
+            branch: eph.worktreeBranch,
+          }).catch(error => ({ cleaned: false, dirty: false, error: error?.message ?? 'cleanup-failed', path: eph.worktreePath }))
+          worktrees.push({ botId: bot.id, name: bot.name, ...wtResult })
+        }
+      } else {
+        deferred.push({ botId: bot.id, name: bot.name, reason: lastReason })
+      }
     }
 
     return { recycled, deferred, worktrees }
@@ -440,7 +443,7 @@ export function install(rt) {
       const removedSet = new Set()
       const keptIds = new Set()
       const dropReport = async (id) => {
-        if (!id) return
+        if (!id || !/^wrap-[a-z0-9-]+$/i.test(id)) return
         await unlink(join(reportsDir, `${id}.json`)).catch(() => {})
         if (!removedSet.has(id)) {
           removedSet.add(id)

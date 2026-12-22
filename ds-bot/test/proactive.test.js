@@ -397,3 +397,9 @@ test('proactiveRoutes marks read-only vs mutating endpoints properly', () => {
     assert.equal(routes[name].readOnly, false)
   }
 })
+
+test('dailyTokenLimit 0 blocks idle runs instead of granting unlimited budget', () => {
+  const res = canRunIdleTask({ enabled: true, dailyTokenLimit: 0, windowStartHour: 0, windowEndHour: 23 }, 0, new Date(2026, 11, 22, 12, 0))
+  assert.equal(res.allowed, false)
+  assert.equal(res.reason, 'budget-reached')
+})

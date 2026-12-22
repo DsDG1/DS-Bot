@@ -60,6 +60,8 @@ export function WikiPane({ paneLeft, roster, actions, initialProjectId = null })
   const [wikiScope, setWikiScope] = useState('personal') // 'personal' | projectId
   const [docKey, setDocKey] = useState('vision')
   const [docText, setDocText] = useState('')
+  const docDirtyRef = useRef(false)
+  const lastDocRef = useRef('')
   const [docReason, setDocReason] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [searchHits, setSearchHits] = useState(null)
@@ -127,10 +129,14 @@ export function WikiPane({ paneLeft, roster, actions, initialProjectId = null })
 
   useEffect(() => {
     if (!activeSyncRun?.id || activeSyncRun.status !== 'running') return undefined
+    let alive = true
+    let inFlight = false
     const timer = setInterval(async () => {
+      if (!alive || inFlight) return
+      inFlight = true
       try {
         const res = await call('harness-run', { runId: activeSyncRun.id })
-        if (!res?.run) return
+        if (!alive || !res?.run) return
         setActiveSyncRun(res.run)
         if (res.run.status !== 'running') {
           clearInterval(timer)
@@ -143,9 +149,14 @@ export function WikiPane({ paneLeft, roster, actions, initialProjectId = null })
         }
       } catch {
         // transient poll error
+      } finally {
+        inFlight = false
       }
     }, 1_200)
-    return () => clearInterval(timer)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
   }, [activeSyncRun?.id, activeSyncRun?.status, refreshState, wikiScope, state.activeProjectId])
 
   useEffect(() => () => {
@@ -163,8 +174,13 @@ export function WikiPane({ paneLeft, roster, actions, initialProjectId = null })
     return () => window.removeEventListener('keydown', onKey)
   }, [actions, deleteTarget])
 
-  // Sync doc editor text whenever scope/docKey/state changes.
+  // Sync doc editor text when scope/docKey changes, or on state refresh when clean.
   useEffect(() => {
+    const key = `${wikiScope}\0${docKey}`
+    const switched = lastDocRef.current !== key
+    if (!switched && docDirtyRef.current) return
+    lastDocRef.current = key
+    docDirtyRef.current = false
     if (wikiScope === 'personal') {
       setDocText(state.personal?.content ?? '')
     } else {
@@ -305,6 +321,7 @@ export function WikiPane({ paneLeft, roster, actions, initialProjectId = null })
         content: docText,
         reason: docReason.trim() || undefined,
       })
+      docDirtyRef.current = false
       setDocReason('')
       await refreshState(isPersonal ? state.activeProjectId : wikiScope)
       setNotice(t('Wiki document saved.'))
@@ -321,6 +338,7 @@ export function WikiPane({ paneLeft, roster, actions, initialProjectId = null })
     setBusy(`revert:${entryId}`)
     try {
       await call('wiki-revert', { entryId })
+      docDirtyRef.current = false
       await refreshState(wikiScope === 'personal' ? state.activeProjectId : wikiScope)
       setNotice(t('Reverted document change.'))
     } catch (err) {
@@ -434,6 +452,7 @@ export function WikiPane({ paneLeft, roster, actions, initialProjectId = null })
     setBusy('del-proj')
     try {
       await call('projects-delete', { id: deleteTarget.id })
+      if (editingProj?.id === deleteTarget.id) resetProjectForm()
       if (wikiScope === deleteTarget.id) setWikiScope('personal')
       setDeleteTarget(null)
       await refreshState()
@@ -684,7 +703,10 @@ export function WikiPane({ paneLeft, roster, actions, initialProjectId = null })
         placeholder: wikiScope === 'personal'
           ? t('Write your lasting preferences, style choices, and standing rules in Markdown…')
           : t('Write project knowledge in Markdown (stored centrally, never inside the repo)…'),
-        onChange: event => setDocText(event.target.value),
+        onChange: event => {
+          docDirtyRef.current = true
+          setDocText(event.target.value)
+        },
       }),
       h('div', { className: 'bt-wk-save-row' },
         h('input', {
@@ -746,7 +768,9 @@ export function WikiPane({ paneLeft, roster, actions, initialProjectId = null })
           h('div', { className: 'bt-wk-meta' }, t('{n} tool step(s)', { n: activeSyncRun.steps?.length ?? 0 }))),
         activeSyncRun.status === 'running' ? h('button', {
           type: 'button', className: 'bt-wk-ghost bt-wk-danger', onClick: handleCancelSyncRun,
-        }, t('Cancel')) : null) : null,
+        }, t('Cancel')) : h('button', {
+          type: 'button', className: 'bt-wk-ghost', onClick: () => setActiveSyncRun(null),
+        }, t('Dismiss'))) : null,
       !isProject && personalOw.detected ? h('div', { className: 'bt-wk-item' },
         h('div', { className: 'bt-wk-item-main' },
           h('strong', null, t('Global OpenWiki found (~/.openwiki)')),

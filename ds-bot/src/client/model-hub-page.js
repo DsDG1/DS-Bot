@@ -406,7 +406,9 @@ function ModelHubEditor({ state, initial, actions, Wrap, readOnly, onBack, onDon
       }))
       if (!live.current) return
       const models = cloneModels(result?.models ?? [])
-      setDraft(current => ({ ...current, models }))
+      if (models.length > 0) {
+        setDraft(current => ({ ...current, models }))
+      }
       setNotice(models.length > 0
         ? t('Fetched {count} models', { count: models.length })
         : t('No models were returned'))

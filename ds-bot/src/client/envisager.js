@@ -146,7 +146,19 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null,
   const [manualExclScope, setManualExclScope] = useState('global')
 
   const paneRef = useRef(null)
+  const mountedRef = useRef(true)
+  const stateSeqRef = useRef(0)
+  const openSeqRef = useRef(0)
   const activeLang = LANGUAGE_NAME[currentLocale?.()] ?? undefined
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      stateSeqRef.current += 1
+      openSeqRef.current += 1
+    }
+  }, [])
 
   const syncSynthDraft = (spec) => {
     if (!spec) return
@@ -161,8 +173,10 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null,
   }
 
   const refreshState = useCallback(async () => {
+    const seq = ++stateSeqRef.current
     try {
       const data = await call('envisager-state')
+      if (!mountedRef.current || seq !== stateSeqRef.current) return
       if (data && typeof data === 'object') {
         setEvState({
           config: data.config ?? {},
@@ -174,9 +188,10 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null,
         })
       }
     } catch (err) {
+      if (!mountedRef.current || seq !== stateSeqRef.current) return
       setError(err?.message || t('Could not load Envisager state'))
     } finally {
-      setLoadingState(false)
+      if (mountedRef.current && seq === stateSeqRef.current) setLoadingState(false)
     }
   }, [])
 
@@ -208,16 +223,19 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null,
   }, [])
 
   const handleOpenTree = useCallback(async (treeId, preferSynthesis = false) => {
+    const seq = ++openSeqRef.current
     setError('')
     setNotice('')
     setBusy('open')
     try {
       const res = await call('envisager-tree', { treeId })
+      if (!mountedRef.current || seq !== openSeqRef.current) return
       if (res?.tree) applyOpenedTree(res.tree, preferSynthesis)
     } catch (err) {
+      if (!mountedRef.current || seq !== openSeqRef.current) return
       setError(err?.message || t('Could not open this wish tree'))
     } finally {
-      setBusy('')
+      if (mountedRef.current && seq === openSeqRef.current) setBusy('')
     }
   }, [applyOpenedTree])
 
@@ -247,10 +265,19 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null,
 
   // Poll active async Deep-Dive Harness run when running.
   useEffect(() => {
-    if (!activeRun?.id || activeRun.status !== 'running') return undefined
+    if (!activeRun?.id) return undefined
+    if (activeRun.status !== 'running') {
+      setBusy('')
+      return undefined
+    }
+    let alive = true
+    let inFlight = false
     const timer = setInterval(async () => {
+      if (!alive || inFlight) return
+      inFlight = true
       try {
         const res = await call('harness-run', { runId: activeRun.id })
+        if (!alive) return
         const run = res?.run
         if (!run) return
         setActiveRun(run)
@@ -275,18 +302,29 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null,
         }
       } catch {
         // transient poll error
+      } finally {
+        inFlight = false
       }
     }, 1_200)
-    return () => clearInterval(timer)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
   }, [activeRun?.id, activeRun?.status, applyOpenedTree])
 
   const handleCancelActiveRun = async () => {
     if (!activeRun?.id) return
     try {
       const res = await call('harness-cancel', { runId: activeRun.id })
-      if (res?.run) setActiveRun(res.run)
+      setBusy('')
+      if (!res?.run || res.run.status !== 'running') {
+        setNotice(t('Exploration cancelled.'))
+        setActiveRun(null)
+      } else {
+        setActiveRun(res.run)
+      }
     } catch {
-      // ignore
+      setBusy('')
     }
   }
 

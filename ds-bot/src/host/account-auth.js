@@ -13,8 +13,10 @@ const LOGIN_BODY_LIMIT = 16 * 1024
 const USERNAME_LIMIT = 64
 const PASSWORD_LIMIT = 4096
 const FAILURE_LIMIT = 10
+const IP_FAILURE_LIMIT = 30
 const FAILURE_WINDOW_MS = 10 * 60 * 1000
 const MAX_FAILURE_KEYS = 1000
+const LOOPBACK_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 const LOGIN_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 function validUsername(value) {
@@ -224,14 +226,14 @@ function createAuthManager(accounts, { secret, sessionMs, now }) {
 
   const sessionFromRequest = (request) => verifySessionValue(cookieValue(request))
 
-  const canAttempt = (key) => {
+  const canAttempt = (key, limit = FAILURE_LIMIT) => {
     const entry = failures.get(key)
     if (entry === undefined) return true
     if (entry.resetAt <= now()) {
       failures.delete(key)
       return true
     }
-    return entry.count < FAILURE_LIMIT
+    return entry.count < limit
   }
 
   const recordFailure = (key) => {
@@ -360,34 +362,85 @@ function readBody(request, limit) {
   return new Promise((resolve, reject) => {
     const chunks = []
     let size = 0
-    let tooLarge = false
+    let settled = false
+    const fail = (error) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
     request.on('data', (chunk) => {
+      if (settled) return
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       size += bytes.length
       if (size > limit) {
-        tooLarge = true
         chunks.length = 0
+        fail(Object.assign(new Error('Body too large'), { status: 413 }))
         return
       }
-      if (!tooLarge) chunks.push(bytes)
+      chunks.push(bytes)
     })
     request.on('end', () => {
-      if (tooLarge) reject(Object.assign(new Error('Body too large'), { status: 413 }))
-      else resolve(Buffer.concat(chunks).toString('utf8'))
+      if (settled) return
+      settled = true
+      resolve(Buffer.concat(chunks).toString('utf8'))
     })
-    request.on('error', reject)
+    request.on('aborted', () => fail(Object.assign(new Error('Request aborted'), { status: 400 })))
+    request.on('close', () => {
+      if (!settled && !request.complete) {
+        fail(Object.assign(new Error('Request closed'), { status: 400 }))
+      }
+    })
+    request.on('error', fail)
   })
 }
 
-function clientKey(request, username) {
-  const forwarded = headerValue(request, 'x-forwarded-for')
-  const ip = forwarded !== undefined && forwarded.trim() !== ''
-    ? forwarded.split(',')[0].trim()
-    : String(request?.socket?.remoteAddress ?? 'unknown')
-  return `${ip}\0${username}`
+function normalizeRemoteAddr(raw) {
+  const value = String(raw ?? '').trim().toLowerCase()
+  if (!value) return 'unknown'
+  return value.startsWith('::ffff:') ? value.slice(7) : value
 }
 
-function createHandlers(auth) {
+function parseTrustProxy(env = process.env) {
+  const raw = typeof env.DS_BOT_TRUST_PROXY === 'string' ? env.DS_BOT_TRUST_PROXY.trim().toLowerCase() : ''
+  if (raw === 'off' || raw === 'false' || raw === '0' || raw === 'none') {
+    return { mode: 'off', ips: new Set() }
+  }
+  if (raw === '' || raw === 'loopback' || raw === 'true' || raw === '1') {
+    return { mode: 'loopback', ips: new Set(['127.0.0.1', '::1']) }
+  }
+  const ips = new Set(raw.split(',').map(item => normalizeRemoteAddr(item)).filter(item => item && item !== 'unknown'))
+  return { mode: 'list', ips }
+}
+
+function isTrustedProxyAddr(addr, trustProxy) {
+  if (!trustProxy || trustProxy.mode === 'off') return false
+  const norm = normalizeRemoteAddr(addr)
+  if (trustProxy.mode === 'loopback') {
+    return LOOPBACK_ADDRS.has(String(addr ?? '').trim().toLowerCase()) || norm === '127.0.0.1' || norm === '::1'
+  }
+  return trustProxy.ips.has(norm)
+}
+
+function clientIpOf(request, trustProxy) {
+  const remoteRaw = String(request?.socket?.remoteAddress ?? 'unknown')
+  const remoteNorm = normalizeRemoteAddr(remoteRaw)
+  if (!isTrustedProxyAddr(remoteRaw, trustProxy)) return remoteNorm
+  const forwarded = headerValue(request, 'x-forwarded-for')
+  if (forwarded === undefined || forwarded.trim() === '') return remoteNorm
+  const hops = forwarded.split(',').map(part => part.trim()).filter(Boolean)
+  for (let i = hops.length - 1; i >= 0; i -= 1) {
+    if (!isTrustedProxyAddr(hops[i], trustProxy)) {
+      return normalizeRemoteAddr(hops[i])
+    }
+  }
+  return remoteNorm
+}
+
+function clientKey(request, username, trustProxy) {
+  return `${clientIpOf(request, trustProxy)}\0${username}`
+}
+
+function createHandlers(auth, { trustProxy } = {}) {
   const loginMessages = {
     zh: {
       invalid: '用户名或密码不正确。',
@@ -435,7 +488,7 @@ function createHandlers(auth) {
     } catch (error) {
       const status = error?.status === 413 ? 413 : 400
       const message = status === 413 ? loginMessages[locale].tooLarge : loginMessages[locale].badRequest
-      sendHtml(response, request, status, loginPage(locale, message))
+      sendHtml(response, request, status, loginPage(locale, message), status === 413 ? { connection: 'close' } : {})
       return
     }
     const params = new URLSearchParams(body)
@@ -445,12 +498,14 @@ function createHandlers(auth) {
       sendHtml(response, request, 401, loginPage(locale, loginMessages[locale].missing))
       return
     }
-    const key = clientKey(request, username)
-    if (!auth.canAttempt(key)) {
+    const ipKey = `ip\0${clientIpOf(request, trustProxy)}`
+    const key = clientKey(request, username, trustProxy)
+    if (!auth.canAttempt(ipKey, IP_FAILURE_LIMIT) || !auth.canAttempt(key, FAILURE_LIMIT)) {
       sendHtml(response, request, 429, loginPage(locale, loginMessages[locale].tooMany), { 'retry-after': String(Math.ceil(FAILURE_WINDOW_MS / 1000)) })
       return
     }
     if (!auth.verifyCredentials(username, password)) {
+      auth.recordFailure(ipKey)
       auth.recordFailure(key)
       sendHtml(response, request, 401, loginPage(locale, loginMessages[locale].invalid))
       return
@@ -470,8 +525,12 @@ function createHandlers(auth) {
 
   const logout = (request, response) => {
     const method = String(request.method ?? 'GET').toUpperCase()
-    if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') {
-      send(response, 405, { allow: 'GET, HEAD, POST', 'content-type': 'text/plain; charset=utf-8' }, 'Method not allowed')
+    if (method !== 'POST') {
+      send(response, 405, { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' }, 'Method not allowed')
+      return
+    }
+    if (!sameOrigin(request)) {
+      send(response, 403, { 'content-type': 'text/plain; charset=utf-8' }, 'Cross-origin request rejected')
       return
     }
     const secure = isSecureRequest(request)
@@ -550,7 +609,11 @@ export function install(rt, options = {}) {
   const env = options.env ?? process.env
   const parsed = parseAuthAccounts(env)
   if (parsed.error !== undefined) {
-    rt.warn?.(`ds-bot: account login environment is invalid (${parsed.error}); keeping the built-in DSH login`)
+    if (parsed.accounts.size > 0) {
+      rt.warn?.(`ds-bot: some account login entries were invalid (${parsed.error}); valid accounts remain enabled`)
+    } else {
+      rt.warn?.(`ds-bot: account login environment is invalid (${parsed.error}); keeping the built-in DSH login`)
+    }
   }
   if (parsed.accounts.size === 0) {
     // Built-in DSH token login is the documented fallback, so say this at info
@@ -562,8 +625,9 @@ export function install(rt, options = {}) {
   const sessionMs = sessionDaysOf(env.DS_BOT_AUTH_SESSION_DAYS) * 24 * 60 * 60 * 1000
   const secretText = typeof env.DS_BOT_AUTH_SECRET === 'string' ? env.DS_BOT_AUTH_SECRET : ''
   const secret = secretText !== '' ? createHash('sha256').update(secretText, 'utf8').digest() : randomBytes(32)
+  const trustProxy = parseTrustProxy(env)
   const auth = createAuthManager(parsed.accounts, { secret, sessionMs, now: options.now ?? (() => Date.now()) })
-  const handlers = createHandlers(auth)
+  const handlers = createHandlers(auth, { trustProxy })
 
   const connection = rt.ctx?.connection ?? rt.ctx?.get?.('connection')
   if (connection !== undefined && connection !== null) patchConnection(rt, connection, auth)
@@ -594,4 +658,6 @@ export const internals = {
   sessionDaysOf,
   loginPage,
   sameOrigin,
+  parseTrustProxy,
+  clientIpOf,
 }

@@ -268,6 +268,33 @@ async function migrateReferences(rt, aliases) {
     })
     if (changed) await writeJsonAtomic(join(envisagerRoot, 'index.json'), envisagerRoot, { ...indexData, trees })
   }
+
+  // Migrate managed OpenWiki directory and openwiki-config.json keys.
+  const owManagedRoot = join(wikiRoot, 'openwiki')
+  for (const [oldId, newId] of aliases) {
+    if (!SAFE_ID.test(oldId) || !SAFE_ID.test(newId)) continue
+    const oldDir = join(owManagedRoot, oldId)
+    const newDir = join(owManagedRoot, newId)
+    try {
+      const oldStat = await stat(oldDir)
+      if (oldStat.isDirectory() && !(await stat(newDir).catch(() => undefined))) {
+        await rename(oldDir, newDir)
+      }
+    } catch { /* absent */ }
+  }
+  const owCfgPath = join(wikiRoot, 'openwiki-config.json')
+  const owCfg = await readJson(owCfgPath, null)
+  if (owCfg && typeof owCfg === 'object' && !Array.isArray(owCfg)) {
+    let changed = false
+    const nextCfg = {}
+    for (const [key, val] of Object.entries(owCfg)) {
+      const mapped = rewriteId(key, aliases)
+      if (mapped !== key) changed = true
+      if (!Object.hasOwn(nextCfg, mapped)) nextCfg[mapped] = val
+    }
+    if (changed) await writeJsonAtomic(owCfgPath, wikiRoot, nextCfg)
+  }
+  rt.proactiveInvalidateCaches?.()
 }
 
 export function projectRoutes(rt) {
@@ -472,12 +499,13 @@ export function install(rt) {
         })
       }
     }
+    await migrateReferences(rt, aliases)
     legacyRecords = []
     await persistMeta()
-    await migrateReferences(rt, aliases)
   }
 
   function projectsReady() {
+    if (rt.readOnly?.() !== undefined) return Promise.resolve()
     if (readyPromise !== null) return readyPromise
     if (legacyRecords.length === 0) {
       readyPromise = Promise.resolve()
@@ -487,6 +515,7 @@ export function install(rt) {
       try {
         await migrateLegacyRecords()
       } catch (error) {
+        readyPromise = null
         rt.warn?.('ds-bot: migrating legacy projects failed: %s', error?.message ?? error)
       }
     })
@@ -500,6 +529,12 @@ export function install(rt) {
       if (!normalizedDir) throw badRequest('Provide a project folder path')
       const canonical = await realpath(normalizedDir).catch(() => undefined)
       if (!canonical) throw badRequest('There is no folder at this path')
+      if (rt.inData?.(canonical)) {
+        throw badRequest('DS Bot internal data folders cannot be registered as projects', 'bot/refused')
+      }
+      if (rt.privateOwnerOf?.(canonical) !== undefined) {
+        throw badRequest('Private Bot folders cannot be registered as projects', 'bot/refused')
+      }
       const info = await stat(canonical).catch(() => undefined)
       if (!info?.isDirectory()) throw badRequest('Project path is not a folder')
       const providedName = typeof name === 'string' && name.trim() !== ''
@@ -597,5 +632,5 @@ export function install(rt) {
     projectsReady,
   })
 
-  if (legacyRecords.length > 0) void projectsReady()
+  if (legacyRecords.length > 0 && rt.readOnly?.() === undefined) void projectsReady()
 }

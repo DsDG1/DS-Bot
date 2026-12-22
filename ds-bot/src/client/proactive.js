@@ -108,6 +108,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
   const [draftRepoDir, setDraftRepoDir] = useState('')
 
   const paneRef = useRef(null)
+  const draftsInitRef = useRef(false)
   const readOnly = Boolean(roster?.readOnly)
   const activeLang = LANGUAGE_NAME[currentLocale?.()] ?? undefined
 
@@ -135,7 +136,10 @@ export function ProactivePane({ paneLeft, roster, actions }) {
           projects,
           availableModels: Array.isArray(data.availableModels) ? data.availableModels : [],
         }))
-        if (nextCfg) syncDrafts(nextCfg)
+        if (nextCfg && !draftsInitRef.current) {
+          draftsInitRef.current = true
+          syncDrafts(nextCfg)
+        }
         const fallbackId = projects[0]?.id ?? ''
         setInspectProjId(prev => (projects.some(proj => proj.id === prev) ? prev : fallbackId))
         setOutsiderProjId(prev => (projects.some(proj => proj.id === prev) ? prev : fallbackId))
@@ -190,28 +194,49 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     }
   }, [])
 
+  const hasRunning = runs.some(r => r.status === 'running')
   const prevRunningRef = useRef(false)
   useEffect(() => {
     void refreshRuns()
   }, [refreshRuns])
 
   useEffect(() => {
-    const hasRunning = runs.some(r => r.status === 'running')
     if (prevRunningRef.current && !hasRunning) {
       void refreshState()
-    }
-    prevRunningRef.current = hasRunning
-    if (!hasRunning) return undefined
-    const timer = setInterval(() => {
-      void refreshRuns()
-      if (expandedRun?.id && expandedRun.status === 'running') {
+      if (expandedRun?.id) {
         call('harness-run', { runId: expandedRun.id })
           .then(res => { if (res?.run) setExpandedRun(res.run) })
           .catch(() => {})
       }
+    }
+    prevRunningRef.current = hasRunning
+    if (!hasRunning) return undefined
+    let alive = true
+    let inFlight = false
+    const timer = setInterval(async () => {
+      if (!alive || inFlight) return
+      inFlight = true
+      try {
+        await refreshRuns()
+        if (expandedRun?.id && expandedRun.status === 'running') {
+          const res = await call('harness-run', { runId: expandedRun.id }).catch(() => null)
+          if (alive && res?.run) setExpandedRun(res.run)
+        }
+      } finally {
+        inFlight = false
+      }
     }, 1_200)
-    return () => clearInterval(timer)
-  }, [runs, refreshRuns, refreshState, expandedRun?.id, expandedRun?.status])
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [hasRunning, refreshRuns, refreshState, expandedRun?.id, expandedRun?.status])
+
+  useEffect(() => {
+    if (!inspectProjId) return
+    const saved = state.config.inspectionsByProject?.[inspectProjId]?.checks
+    if (Array.isArray(saved)) setInspectChecks(saved)
+  }, [inspectProjId, state.config.inspectionsByProject])
 
   const handleToggleRunTrace = async (runId) => {
     if (expandedRun?.id === runId) {
@@ -612,8 +637,12 @@ export function ProactivePane({ paneLeft, roster, actions }) {
             value: draftTokenLimit,
             onChange: event => setDraftTokenLimit(event.target.value),
             onBlur: () => {
-              const next = Math.max(0, Number(draftTokenLimit) || 0)
-              if (next !== (state.config.idlePool?.dailyTokenLimit ?? 500_000)) {
+              const saved = state.config.idlePool?.dailyTokenLimit ?? 500_000
+              const raw = draftTokenLimit.trim()
+              const parsed = raw === '' ? Number.NaN : Number(raw)
+              const next = Number.isFinite(parsed) && parsed >= 0 ? Math.trunc(parsed) : saved
+              setDraftTokenLimit(String(next))
+              if (next !== saved) {
                 void saveConfig({ idlePool: { dailyTokenLimit: next } })
               }
             },
@@ -625,8 +654,10 @@ export function ProactivePane({ paneLeft, roster, actions }) {
             value: draftWinStart,
             onChange: event => setDraftWinStart(event.target.value),
             onBlur: () => {
+              const saved = state.config.idlePool?.windowStartHour ?? 1
               const next = Math.max(0, Math.min(23, Number(draftWinStart) || 0))
-              if (next !== (state.config.idlePool?.windowStartHour ?? 1)) {
+              setDraftWinStart(String(next))
+              if (next !== saved) {
                 void saveConfig({ idlePool: { windowStartHour: next } })
               }
             },
@@ -638,8 +669,10 @@ export function ProactivePane({ paneLeft, roster, actions }) {
             value: draftWinEnd,
             onChange: event => setDraftWinEnd(event.target.value),
             onBlur: () => {
+              const saved = state.config.idlePool?.windowEndHour ?? 6
               const next = Math.max(0, Math.min(23, Number(draftWinEnd) || 0))
-              if (next !== (state.config.idlePool?.windowEndHour ?? 6)) {
+              setDraftWinEnd(String(next))
+              if (next !== saved) {
                 void saveConfig({ idlePool: { windowEndHour: next } })
               }
             },
@@ -697,8 +730,10 @@ export function ProactivePane({ paneLeft, roster, actions }) {
             value: draftQuietStart,
             onChange: event => setDraftQuietStart(event.target.value),
             onBlur: () => {
+              const saved = state.config.notificationPolicy?.quietHoursStart ?? 23
               const next = Math.max(0, Math.min(23, Number(draftQuietStart) || 0))
-              if (next !== (state.config.notificationPolicy?.quietHoursStart ?? 23)) {
+              setDraftQuietStart(String(next))
+              if (next !== saved) {
                 void saveConfig({ notificationPolicy: { quietHoursStart: next } })
               }
             },
@@ -710,8 +745,10 @@ export function ProactivePane({ paneLeft, roster, actions }) {
             value: draftQuietEnd,
             onChange: event => setDraftQuietEnd(event.target.value),
             onBlur: () => {
+              const saved = state.config.notificationPolicy?.quietHoursEnd ?? 8
               const next = Math.max(0, Math.min(23, Number(draftQuietEnd) || 0))
-              if (next !== (state.config.notificationPolicy?.quietHoursEnd ?? 8)) {
+              setDraftQuietEnd(String(next))
+              if (next !== saved) {
                 void saveConfig({ notificationPolicy: { quietHoursEnd: next } })
               }
             },

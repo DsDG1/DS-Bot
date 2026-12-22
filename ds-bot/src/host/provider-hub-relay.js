@@ -39,8 +39,8 @@ function sendJson(res, status, payload, extraHeaders = {}) {
   res.end(body)
 }
 
-function localError(res, status, type, message) {
-  sendJson(res, status, { error: { message, type, code: type } })
+function localError(res, status, type, message, extraHeaders = {}) {
+  sendJson(res, status, { error: { message, type, code: type } }, extraHeaders)
 }
 
 function readBody(req, limit = MAX_BODY_BYTES) {
@@ -57,8 +57,8 @@ function readBody(req, limit = MAX_BODY_BYTES) {
       if (settled) return
       size += chunk.length
       if (size > limit) {
+        chunks.length = 0
         fail(Object.assign(new Error('Provider request body is too large'), { code: 'ENTITY_TOO_LARGE' }))
-        req.destroy()
         return
       }
       chunks.push(chunk)
@@ -149,6 +149,7 @@ export function createProviderHubRelay({ resolve, fetchFn = globalThis.fetch, lo
   let server
   let info
   let closing
+  let listening
 
   async function handle(req, res) {
     let url
@@ -254,46 +255,66 @@ export function createProviderHubRelay({ resolve, fetchFn = globalThis.fetch, lo
     try {
       const stream = Readable.fromWeb(upstream.body)
       for await (const chunk of stream) {
-        if (res.destroyed) {
+        if (res.destroyed || controller.signal.aborted) {
           controller.abort()
           break
         }
-        if (!res.write(chunk)) await once(res, 'drain').catch(() => {})
+        if (!res.write(chunk)) {
+          await once(res, 'drain', { signal: controller.signal }).catch(() => {})
+        }
       }
       finished = true
-      res.end()
+      if (!res.destroyed) res.end()
     } catch {
       controller.abort()
       if (!res.destroyed) res.destroy()
+    } finally {
+      res.off('close', abort)
+      req.off('aborted', abort)
     }
   }
 
   async function listen() {
     if (info !== undefined) return info
+    if (listening !== undefined) return listening
     if (closing !== undefined) await closing
-    server = createServer((req, res) => { void handle(req, res) })
-    await new Promise((resolve, reject) => {
-      const onError = (error) => {
-        server.off('listening', onListening)
-        reject(error)
+    const task = (async () => {
+      const created = createServer((req, res) => { void handle(req, res) })
+      server = created
+      await new Promise((resolve, reject) => {
+        const onError = (error) => {
+          created.off('listening', onListening)
+          reject(error)
+        }
+        const onListening = () => {
+          created.off('error', onError)
+          resolve()
+        }
+        created.once('error', onError)
+        created.once('listening', onListening)
+        created.listen(0, HOST)
+      })
+      if (server !== created) {
+        try { created.closeAllConnections?.() } catch {}
+        try { created.close() } catch {}
+        throw new Error('Provider hub relay closed while starting')
       }
-      const onListening = () => {
-        server.off('error', onError)
-        resolve()
+      const port = created.address().port
+      const baseURL = `http://${HOST}:${port}`
+      info = {
+        port,
+        secret,
+        baseURL,
+        urlFor: routeId => `${baseURL}/p/${routeId}`,
       }
-      server.once('error', onError)
-      server.once('listening', onListening)
-      server.listen(0, HOST)
-    })
-    const port = server.address().port
-    const baseURL = `http://${HOST}:${port}`
-    info = {
-      port,
-      secret,
-      baseURL,
-      urlFor: routeId => `${baseURL}/p/${routeId}`,
+      return info
+    })()
+    listening = task
+    try {
+      return await task
+    } finally {
+      if (listening === task) listening = undefined
     }
-    return info
   }
 
   async function close() {

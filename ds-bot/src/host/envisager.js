@@ -4,7 +4,7 @@
 // (never modifies the Main Bot's model or pollutes ordinary chat history).
 import { randomUUID } from 'node:crypto'
 import { readdir, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { ROOM_MAX_MEMBERS, ROOM_NAME_MAX } from './constants.js'
 import { stableCacheKey } from './cache-key.js'
 import { createProjectHarnessTools, runDeepHarness } from './deep-harness.js'
@@ -136,13 +136,20 @@ function pathToNode(tree, nodeId) {
     const node = tree.nodes[id]
     if (!node) return
     visited.add(id)
-    if (Array.isArray(node.parentIds) && node.parentIds.length > 0) {
-      walk(node.parentIds[0])
+    if (Array.isArray(node.parentIds)) {
+      for (const parentId of node.parentIds) walk(parentId)
     }
     if (id !== tree.rootId) ordered.push(node)
   }
   walk(nodeId)
-  return ordered
+  return ordered.sort((a, b) => (Number(a.depth) || 0) - (Number(b.depth) || 0))
+}
+
+function scopeExtraKeys(scope) {
+  const keys = []
+  if (scope?.workDir) keys.push(`dir:${resolve(scope.workDir)}`)
+  if (scope?.projectId) keys.push(`project:${scope.projectId}`)
+  return keys
 }
 
 export function envisagerRoutes(rt) {
@@ -670,7 +677,7 @@ export function install(rt) {
 
     const executeStart = async (runCtx) => {
       const exclusions = await readExclusions()
-      const matchedExclusions = matchingExclusions(exclusions, resolvedScope.scopeKey)
+      const matchedExclusions = matchingExclusions(exclusions, resolvedScope.scopeKey, scopeExtraKeys(resolvedScope))
       const context = await collectProjectContext(rt, resolvedScope, exclusions)
       const treeId = makeId('wish')
       const now = Date.now()
@@ -763,7 +770,7 @@ export function install(rt) {
       const existingBatch = tree.batches?.[key]
 
       const exclusions = await readExclusions()
-      const matchedExclusions = matchingExclusions(exclusions, tree.scope?.scopeKey ?? 'global')
+      const matchedExclusions = matchingExclusions(exclusions, tree.scope?.scopeKey ?? 'global', scopeExtraKeys(tree.scope))
       const localExcluded = Object.values(tree.nodes)
         .filter(node => node?.status === 'excluded')
         .map(node => ({ label: node.title, reason: node.excludeReason }))
@@ -981,7 +988,7 @@ export function install(rt) {
     const executeSynth = async (runCtx) => {
       const pathNodes = pathToNode(tree, targetId)
       const exclusions = await readExclusions()
-      const matchedExclusions = matchingExclusions(exclusions, tree.scope?.scopeKey ?? 'global')
+      const matchedExclusions = matchingExclusions(exclusions, tree.scope?.scopeKey ?? 'global', scopeExtraKeys(tree.scope))
       const localExcluded = Object.values(tree.nodes)
         .filter(node => node?.status === 'excluded')
         .map(node => ({ label: node.title, reason: node.excludeReason }))
@@ -1213,24 +1220,35 @@ export function install(rt) {
     if (members.length < 2) throw badRequest('Could not gather two Bots for the project group')
 
     const roomName = uniqueRoomName(rt, spec.title)
-    const room = await rt.createRoom({
-      members,
-      admin: adminId,
-      name: roomName,
-      ephemeral: { source: 'envisager', treeId: tree.id, archiveOnComplete: true },
-    })
-    if (recruitedBotId && typeof rt.updateBot === 'function') {
-      await rt.updateBot(recruitedBotId, {
-        ephemeral: { roomId: room.id, role: 'executor', recycleOnComplete: true, createdFor: spec.title },
-      }).catch(() => {})
-    }
-    if (tree.scope?.workDir) {
-      await rt.updateRoom(room.id, { workDir: tree.scope.workDir })
-    }
-    const brief = formatGoalBrief(spec, tree, { knowledgeAnchors })
-    const draftRes = await rt.goalDraft(room.id, brief)
-    if (draftRes?.error) {
-      throw badRequest(draftRes.error, draftRes.code ?? 'bot/invalid')
+    let room
+    try {
+      room = await rt.createRoom({
+        members,
+        admin: adminId,
+        name: roomName,
+        ephemeral: { source: 'envisager', treeId: tree.id, archiveOnComplete: true },
+      })
+      if (recruitedBotId && typeof rt.updateBot === 'function') {
+        await rt.updateBot(recruitedBotId, {
+          ephemeral: { roomId: room.id, role: 'executor', recycleOnComplete: true, createdFor: spec.title },
+        }).catch(() => {})
+      }
+      if (tree.scope?.workDir) {
+        await rt.updateRoom(room.id, { workDir: tree.scope.workDir })
+      }
+      const brief = formatGoalBrief(spec, tree, { knowledgeAnchors })
+      const draftRes = await rt.goalDraft(room.id, brief)
+      if (draftRes?.error) {
+        throw badRequest(draftRes.error, draftRes.code ?? 'bot/invalid')
+      }
+    } catch (dispatchErr) {
+      if (room?.id && typeof rt.deleteRoom === 'function') {
+        await rt.deleteRoom(room.id).catch(() => {})
+      }
+      if (recruitedBotId && typeof rt.deleteBot === 'function') {
+        await rt.deleteBot(recruitedBotId, { allowMain: false }).catch(() => {})
+      }
+      throw dispatchErr
     }
 
     // Best-effort write-back: record dispatched wish as a reviewable Living Wiki proposal.

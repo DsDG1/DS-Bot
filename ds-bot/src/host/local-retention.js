@@ -20,12 +20,14 @@ function retentionDays(value, fallback) {
   return Math.min(number, MAX_RETENTION_DAYS)
 }
 
+const MAX_TIMER_MS = 2_147_483_647
+
 function durationMs(value, fallback) {
   if (value === null || value === undefined || typeof value === 'boolean') return fallback
   if (typeof value === 'string' && value.trim() === '') return fallback
   const number = Number(value)
   if (!Number.isFinite(number) || number < 0) return fallback
-  return number
+  return Math.min(number, MAX_TIMER_MS)
 }
 
 export function localRetentionPolicy(config = {}, env = process.env) {
@@ -95,25 +97,35 @@ export function install(rt) {
     }
   }
 
+  let disposed = false
   const runScheduled = () => {
-    if (rt.readOnly?.() !== undefined) return
-    void sweepLocalRetention().catch(() => {})
+    if (disposed || rt.readOnly?.() !== undefined) return
+    void sweepLocalRetention().then(res => {
+      if (res?.errors && Object.keys(res.errors).length > 0) {
+        rt.warn?.('ds-bot: local retention sweep encountered errors: %s', JSON.stringify(res.errors))
+      }
+    }).catch(error => {
+      rt.warn?.('ds-bot: local retention sweep failed: %s', error?.message ?? error)
+    })
   }
 
   let timer
   let startupTimer
-  if (sweepMs > 0) {
-    timer = setInterval(runScheduled, sweepMs)
-    timer.unref?.()
-    if (startupDelayMs >= 0) {
-      startupTimer = setTimeout(runScheduled, startupDelayMs)
-      startupTimer.unref?.()
+  ctx.effect?.(() => {
+    disposed = false
+    if (sweepMs > 0) {
+      timer = setInterval(runScheduled, sweepMs)
+      timer.unref?.()
+      if (startupDelayMs >= 0) {
+        startupTimer = setTimeout(runScheduled, startupDelayMs)
+        startupTimer.unref?.()
+      }
     }
-  }
-
-  ctx.effect?.(() => () => {
-    if (timer !== undefined) clearInterval(timer)
-    if (startupTimer !== undefined) clearTimeout(startupTimer)
+    return () => {
+      disposed = true
+      if (timer !== undefined) clearInterval(timer)
+      if (startupTimer !== undefined) clearTimeout(startupTimer)
+    }
   }, 'ds-bot: local-retention')
 
   Object.assign(rt, {

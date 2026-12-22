@@ -289,3 +289,26 @@ test('missing auth env keeps the built-in DSH login and changes nothing', () => 
   assert.deepEqual(app.warnings, [])
   assert.match(app.infos.join('\n'), /account login is not configured/)
 })
+
+test('X-Forwarded-For is only trusted from configured proxy and logout requires same-origin POST', async () => {
+  const { routes } = setup({ env: { DS_BOT_AUTH_PASSWORD: 'correct horse', DS_BOT_TRUST_PROXY: 'loopback' } })
+  const spoofedDirect = {
+    socket: { remoteAddress: '203.0.113.5' },
+    headers: { 'x-forwarded-for': '198.51.100.99' },
+  }
+  assert.equal(internals.clientIpOf(spoofedDirect, internals.parseTrustProxy({ DS_BOT_TRUST_PROXY: 'loopback' })), '203.0.113.5')
+
+  const viaLoopback = {
+    socket: { remoteAddress: '127.0.0.1' },
+    headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.77, 127.0.0.1' },
+  }
+  assert.equal(internals.clientIpOf(viaLoopback, internals.parseTrustProxy({ DS_BOT_TRUST_PROXY: 'loopback' })), '203.0.113.77')
+
+  const getLogout = fakeResponse()
+  await routes.get(LOGOUT_PATH).handler(nodeRequest({ method: 'GET', url: LOGOUT_PATH, headers: { host: 'dots.example' } }), getLogout)
+  assert.equal(getLogout.status, 405)
+
+  const crossLogout = fakeResponse()
+  await routes.get(LOGOUT_PATH).handler(nodeRequest({ method: 'POST', url: LOGOUT_PATH, headers: { host: 'dots.example', origin: 'https://evil.example' } }), crossLogout)
+  assert.equal(crossLogout.status, 403)
+})

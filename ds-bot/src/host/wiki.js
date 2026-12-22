@@ -25,6 +25,7 @@ import {
   detectOpenWikiCli,
   detectRepoOpenWikiSignals,
   discoverGlobalOpenWiki,
+  discoverOpenWiki,
   openWikiPromptBlock,
   readOpenWikiDigest,
   readOpenWikiPage,
@@ -333,15 +334,39 @@ export function install(rt) {
     return items
   }
 
+  const openWikiSyncInFlight = new Set()
+  const sanitizedCliEnv = () => {
+    const out = {}
+    for (const [k, v] of Object.entries(process.env)) {
+      if (typeof v !== 'string') continue
+      if (k.startsWith('DSH_SECRET_') || /(?:API_KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL|AUTH)/i.test(k)) continue
+      out[k] = v
+    }
+    return out
+  }
+
   async function ensureNegativeLoaded() {
     const data = await readJson(negativePath, { items: [] })
     const items = Array.isArray(data?.items) ? data.items : []
     if (!negativeMigrated) {
-      negativeMigrated = true
       const merged = mergeLegacyExclusions(items)
-      if (merged.changed) {
-        await writeJsonAtomic(negativePath, rootDir, { items: merged.items })
+      if (rt.readOnly?.() !== undefined) {
+        return merged.items
       }
+      if (merged.changed) {
+        await serialized(async () => {
+          const freshData = await readJson(negativePath, { items: [] })
+          const freshItems = Array.isArray(freshData?.items) ? freshData.items : []
+          const freshMerged = mergeLegacyExclusions(freshItems)
+          if (freshMerged.changed) {
+            await writeJsonAtomic(negativePath, rootDir, { items: freshMerged.items })
+          }
+          negativeMigrated = true
+        })
+        const after = await readJson(negativePath, { items: [] })
+        return Array.isArray(after?.items) ? after.items : merged.items
+      }
+      negativeMigrated = true
       return merged.items
     }
     return items
@@ -667,8 +692,12 @@ export function install(rt) {
       if (hits.length >= 40) break
     }
     const negs = await ensureNegativeLoaded()
+    const allowedNegScopes = projectId
+      ? new Set(['global', `project:${projectId}`, ...projects.flatMap(p => (p.rootDir ? [`dir:${resolve(p.rootDir)}`] : []))])
+      : null
     for (const item of negs) {
       if (hits.length >= 50) break
+      if (allowedNegScopes && !allowedNegScopes.has(item.scopeKey || 'global')) continue
       const hay = `${item.label ?? ''} ${item.reason ?? ''}`.toLowerCase()
       if (hay.includes(q)) {
         hits.push({ kind: 'negative', scopeKey: item.scopeKey, label: item.label, snippet: item.reason || item.label })
@@ -758,8 +787,13 @@ export function install(rt) {
     const cfgMap = await readOpenWikiConfig()
     const projCfg = cfgMap[safeProj] ?? {}
     const shouldWriteRepo = writeToRepo !== undefined ? Boolean(writeToRepo) : Boolean(projCfg.syncToRepo)
+    if (openWikiSyncInFlight.has(safeProj)) {
+      throw badRequest(`OpenWiki sync is already running for project "${proj.name}"`, 'bot/busy')
+    }
+    openWikiSyncInFlight.add(safeProj)
 
     const executeSync = async (runCtx) => {
+      try {
       const cli = await detectOpenWikiCli()
       const managedDir = wikiManagedOpenWikiDir(safeProj)
       const beforeDigest = readOpenWikiDigest(proj.rootDir, { now: Date.now(), managedDir })
@@ -770,6 +804,7 @@ export function install(rt) {
         await runCtx?.setAction?.(`openwiki code ${subCmd}`)
         await execFile(cli.path, ['code', subCmd], {
           cwd: proj.rootDir,
+          env: sanitizedCliEnv(),
           timeout: 180_000,
           maxBuffer: 2 * 1024 * 1024,
           signal: runCtx?.signal,
@@ -845,7 +880,9 @@ export function install(rt) {
         throw badRequest('Built-in OpenWiki sync did not return valid OKF JSON.', 'bot/model-output')
       }
 
-      const targetDir = shouldWriteRepo ? join(proj.rootDir, 'openwiki') : managedDir
+      const discovered = shouldWriteRepo ? discoverOpenWiki(proj.rootDir) : null
+      const targetRel = discovered?.dirRelative && !discovered.configError ? discovered.dirRelative : 'openwiki'
+      const targetDir = shouldWriteRepo ? resolve(proj.rootDir, targetRel) : managedDir
       const writeRes = await writeOkfPages(targetDir, {
         title: proj.name,
         quickstart: parsed.quickstart ?? '',
@@ -873,21 +910,29 @@ export function install(rt) {
         mode: lastMode,
         pageCount: writeRes.pageCount,
         toolCallCount: harnessRes.toolCallCount,
-        summary: `Generated ${writeRes.pageCount} OKF v0.3 page(s) (${shouldWriteRepo ? 'repo openwiki/' : 'managed central store'}).`,
+        summary: `Generated ${writeRes.pageCount} OKF v0.3 page(s) (${shouldWriteRepo ? `repo ${targetRel}/` : 'managed central store'}).`,
         openwiki: view,
+      }
+      } finally {
+        openWikiSyncInFlight.delete(safeProj)
       }
     }
 
     if (runAsync && typeof rt.harnessStartAsync === 'function') {
-      const started = await rt.harnessStartAsync({
-        kind: 'openwiki-sync',
-        title: `OpenWiki sync: ${proj.name}`,
-        projectId: proj.id,
-        scopeKey: `project:${proj.id}`,
-        meta: { writeToRepo: shouldWriteRepo },
-        execute: executeSync,
-      })
-      return { async: true, runId: started.runId, run: started.run }
+      try {
+        const started = await rt.harnessStartAsync({
+          kind: 'openwiki-sync',
+          title: `OpenWiki sync: ${proj.name}`,
+          projectId: proj.id,
+          scopeKey: `project:${proj.id}`,
+          meta: { writeToRepo: shouldWriteRepo },
+          execute: executeSync,
+        })
+        return { async: true, runId: started.runId, run: started.run }
+      } catch (err) {
+        openWikiSyncInFlight.delete(safeProj)
+        throw err
+      }
     }
     return executeSync(undefined)
   }
@@ -1141,7 +1186,15 @@ export function install(rt) {
       const selfId = sessionId ? (rt.selfOf?.(sessionId) ?? sessionId) : ''
       const bot = selfId ? (rt.botOf?.(selfId) ?? rt.state?.bots?.[selfId]) : undefined
       if (!bot || isPrivateBot(bot) || bot.ephemeral?.outsider === true) return { ok: false, sessionId }
-      return { ok: true, sessionId, bot }
+      const roomId = rt.groupOwners?.get?.(sessionId)?.roomId ?? rt.taskOwners?.get?.(sessionId)?.roomId
+      return { ok: true, sessionId, bot, roomId, isMain: rt.isMain?.(bot.id) === true }
+    }
+    const canReadProject = (caller, projectId) => {
+      if (caller.isMain) return true
+      if (typeof rt.canAccessHarnessProject === 'function') {
+        return rt.canAccessHarnessProject(caller.bot.id, projectId, { roomId: caller.roomId })
+      }
+      return false
     }
     const resolveCallerProject = (sessionId, explicitProjectId) => {
       if (typeof explicitProjectId === 'string' && explicitProjectId.trim() !== '') {
@@ -1155,17 +1208,23 @@ export function install(rt) {
       description: 'Search the centralized Living Wiki, OpenWiki (repo or DS Bot managed OKF pages), and explicit exclusions.',
       parameters: {
         query: { type: 'string', required: true, description: 'Search text' },
-        project_id: { type: 'string', description: 'Optional project ID; omit to search all projects and personal memory' },
+        project_id: { type: 'string', description: 'Optional project ID; omit to search accessible projects and personal memory' },
       },
       output: TOOL_OUTPUT,
       async execute(args, exec) {
         const caller = callerAllowed(exec)
         if (!caller.ok) return 'Wiki tools are disabled for private or outsider Bots.'
+        const requestedProjId = typeof args.project_id === 'string' && args.project_id.trim() ? args.project_id.trim() : undefined
+        if (requestedProjId && !canReadProject(caller, requestedProjId)) {
+          return 'You do not have access to this project Wiki.'
+        }
         const res = await wikiSearch({
           query: String(args.query ?? ''),
-          projectId: typeof args.project_id === 'string' && args.project_id.trim() ? args.project_id.trim() : undefined,
+          projectId: requestedProjId,
         })
-        const hits = Array.isArray(res?.hits) ? res.hits.slice(0, 20) : []
+        const hits = (Array.isArray(res?.hits) ? res.hits : [])
+          .filter(hit => !hit?.projectId || canReadProject(caller, hit.projectId))
+          .slice(0, 20)
         return hits.length > 0 ? JSON.stringify(hits, null, 2) : 'No matching Wiki or OpenWiki entries found.'
       },
     }))
@@ -1183,12 +1242,16 @@ export function install(rt) {
         const caller = callerAllowed(exec)
         if (!caller.ok) return 'Wiki tools are disabled for private or outsider Bots.'
         const scope = args.scope
+        if (scope === 'openwiki-personal' && !caller.isMain) {
+          return 'Personal OpenWiki is restricted to the user and Main Bot.'
+        }
         if (scope === 'personal' || scope === 'openwiki-personal') {
           const doc = await wikiReadDoc({ scope, docKey: args.doc_key })
           return doc?.content ? clip(doc.content, 8_000) : '(empty document)'
         }
         const project = resolveCallerProject(caller.sessionId, args.project_id)
         if (!project) return 'No project is linked to this session. Pass project_id explicitly.'
+        if (!canReadProject(caller, project.id)) return 'You do not have access to this project Wiki.'
         const doc = await wikiReadDoc({ scope, projectId: project.id, docKey: String(args.doc_key ?? '') })
         return doc?.content ? clip(doc.content, 8_000) : '(empty document)'
       },
@@ -1205,13 +1268,20 @@ export function install(rt) {
         const caller = callerAllowed(exec)
         if (!caller.ok) return 'OpenWiki tools are disabled for private or outsider Bots.'
         const project = resolveCallerProject(caller.sessionId, args.project_id)
-        const env = await wikiOpenWikiScan({ refresh: false })
-        if (!project) return JSON.stringify({ env, project: null }, null, 2)
+        if (project && !canReadProject(caller, project.id)) {
+          return 'You do not have access to this project OpenWiki status.'
+        }
+        const env = caller.isMain ? await wikiOpenWikiScan({ refresh: false }) : undefined
+        if (!project) {
+          return caller.isMain
+            ? JSON.stringify({ env, project: null }, null, 2)
+            : 'No accessible project is linked to this session.'
+        }
         const cfgMap = await readOpenWikiConfig()
         return JSON.stringify({
           project: { id: project.id, name: project.name },
           openwiki: buildOpenWikiView(project, cfgMap[project.id] ?? {}),
-          env,
+          ...(env ? { env } : {}),
         }, null, 2)
       },
     }))
@@ -1232,6 +1302,7 @@ export function install(rt) {
         if (!caller.ok) return 'Wiki tools are disabled for private or outsider Bots.'
         const project = resolveCallerProject(caller.sessionId, args.project_id)
         if (!project) return 'No project is linked to this session. Pass project_id explicitly.'
+        if (!canReadProject(caller, project.id)) return 'You do not have access to propose updates for this project.'
         const res = await wikiPropose({
           projectId: project.id,
           docKey: args.doc_key,

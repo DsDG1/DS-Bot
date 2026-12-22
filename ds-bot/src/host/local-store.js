@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdir, open, readFile, unlink } from 'node:fs/promises'
+import { StringDecoder } from 'node:string_decoder'
 import { replaceFile, writeFileFlushed } from './files.js'
 
 export const isPrivateBot = bot => bot?.private === true || Boolean(bot?.keptPrivate)
@@ -54,8 +55,9 @@ export function createWriteQueue() {
 
 export function parseJsonObject(raw) {
   const text = String(raw ?? '').trim()
-  const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/i.exec(text)?.[1]
-  for (const candidate of [text, fenced]) {
+  const fencedMatch = /```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```/i.exec(text)
+  const fenced = fencedMatch?.[1]
+  for (const candidate of [fenced, text]) {
     if (candidate === undefined) continue
     const start = candidate.indexOf('{')
     const end = candidate.lastIndexOf('}')
@@ -83,7 +85,9 @@ export async function readTextPrefix(filePath, maxBytes) {
     const size = Math.min(info.size, limit)
     const buffer = Buffer.allocUnsafe(size)
     const { bytesRead } = await handle.read(buffer, 0, size, 0)
-    return buffer.toString('utf8', 0, bytesRead)
+    const decoder = new StringDecoder('utf8')
+    const text = decoder.write(buffer.subarray(0, bytesRead))
+    return info.size <= limit ? `${text}${decoder.end()}` : text
   } catch {
     return ''
   } finally {

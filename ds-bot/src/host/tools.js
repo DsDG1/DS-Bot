@@ -1528,7 +1528,19 @@ export function install(rt) {
         const creator = callerBot(exec)
         const routedModel = ephemeral?.role && !args.model ? rt.modelForRole?.(ephemeral.role) : undefined
         const fallbackModels = [routedModel, state.prefs.defaultBotModel, creator?.model].filter(Boolean)
-        const bot = await rt.createBot({ name: args.name, role: args.role, instructions: args.instructions, brief: args.brief, avatar: avatar === undefined ? undefined : { image: avatar }, model: args.model ?? routedModel, fallbackModels, workDir, effort: args.effort, section: args.section, createdBy: creator?.id, ...(ephemeral ? { ephemeral } : {}) })
+        let bot
+        try {
+          bot = await rt.createBot({ name: args.name, role: args.role, instructions: args.instructions, brief: args.brief, avatar: avatar === undefined ? undefined : { image: avatar }, model: args.model ?? routedModel, fallbackModels, workDir, effort: args.effort, section: args.section, createdBy: creator?.id, ...(ephemeral ? { ephemeral } : {}) })
+        } catch (createErr) {
+          if (ephemeral?.worktreePath && typeof rt.cleanupEphemeralWorktree === 'function') {
+            await rt.cleanupEphemeralWorktree({
+              baseDir: ephemeral.worktreeBaseDir,
+              worktreePath: ephemeral.worktreePath,
+              branch: ephemeral.worktreeBranch,
+            }).catch(() => {})
+          }
+          throw createErr
+        }
         let assignedNote = ''
         if (Array.isArray(args.projects) && args.projects.length > 0 && typeof rt.assignHarnessProjects === 'function') {
           const assigned = await rt.assignHarnessProjects({ targetType: 'bot', targetId: bot.id, projectIds: args.projects, mode: 'replace' }, { actorId: creator?.id, exec })
@@ -1884,6 +1896,9 @@ export function install(rt) {
             }
           }
         }
+        if (Array.isArray(args.projects) && typeof rt.assignHarnessProjects === 'function' && !rt.isMain(self)) {
+          return `Only a Main Bot can assign Harness projects to "${room.name}".`
+        }
         const { room: next, changes } = await rt.updateRoom(room.id, {
           name: args.name,
           notice: args.notice,
@@ -1897,7 +1912,6 @@ export function install(rt) {
           ...(photo === undefined ? {} : { avatar: photo }),
         }, self)
         if (Array.isArray(args.projects) && typeof rt.assignHarnessProjects === 'function') {
-          if (!rt.isMain(self)) return `Only a Main Bot can assign Harness projects to "${room.name}".`
           const assigned = await rt.assignHarnessProjects({ targetType: 'room', targetId: room.id, projectIds: args.projects, mode: 'replace' }, { actorId: self, exec })
           changes.push(assigned.assignedProjects.length > 0 ? `assigned projects: ${assigned.assignedProjects.map(p => p.name).join(', ')}` : 'cleared assigned projects')
         }

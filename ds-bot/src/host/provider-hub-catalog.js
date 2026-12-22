@@ -228,7 +228,11 @@ const catalogById = new Map(builtCatalog.map(entry => [entry.id, entry]))
 export const HUB_CATALOG = Object.freeze(builtCatalog.map(entry => Object.freeze({
   ...entry,
   protocols: Object.freeze({ ...entry.protocols }),
-  models: Object.freeze(entry.models.map(model => Object.freeze({ ...model, ...(model.input ? { input: Object.freeze([...model.input]) } : {}) }))),
+  models: Object.freeze(entry.models.map(model => Object.freeze({
+    ...model,
+    ...(model.input ? { input: Object.freeze([...model.input]) } : {}),
+    ...(model.reasoningEfforts ? { reasoningEfforts: Object.freeze({ ...model.reasoningEfforts }) } : {}),
+  }))),
 })))
 
 export const HUB_OAUTH_PLANS = Object.freeze([
@@ -270,13 +274,14 @@ const PROTOCOL_DEFAULT_COMPAT = Object.freeze({
 
 export function hubRouteCompat(presetId, protocol, { official = false } = {}) {
   const preset = presetOf(presetId)
-  const starter = preset ? presetCompat(preset, protocol) : undefined
-  const defaults = official ? undefined : PROTOCOL_DEFAULT_COMPAT[protocol]
+  const starter = official && preset ? presetCompat(preset, protocol) : undefined
+  const defaults = official && (preset !== undefined || presetId === 'openai') ? undefined : PROTOCOL_DEFAULT_COMPAT[protocol]
   const merged = { ...defaults, ...starter }
   return Object.keys(merged).length > 0 ? merged : undefined
 }
 
-export function hubModelCompat(presetId, modelId, protocol) {
+export function hubModelCompat(presetId, modelId, protocol, { official = true } = {}) {
+  if (!official) return undefined
   const preset = presetOf(presetId)
   if (!preset || !Array.isArray(preset.models)) return undefined
   const starter = preset.models.find(model => model.id === modelId)

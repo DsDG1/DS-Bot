@@ -1139,8 +1139,10 @@ export function install(rt) {
       if (browserGrants === null) delete bot.browserGrants
       else bot.browserGrants = browserGrants
     }
-    if (flag === true) bot.private = true
-    else if (flag === false) delete bot.private
+    if (flag === true) {
+      bot.private = true
+      delete bot.assignedProjects
+    } else if (flag === false) delete bot.private
     if (patch.ephemeral !== undefined) {
       if (patch.ephemeral === null) delete bot.ephemeral
       else if (!bot.private && !rt.isMain(id)) {

@@ -37,8 +37,8 @@ function depthGuidance(depth) {
 
 function extractJsonObject(raw) {
   const text = String(raw ?? '').trim()
-  const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/i.exec(text)?.[1]
-  for (const candidate of [text, fenced]) {
+  const fenced = /```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```/i.exec(text)?.[1]
+  for (const candidate of [fenced, text]) {
     if (candidate === undefined) continue
     const start = candidate.indexOf('{')
     const end = candidate.lastIndexOf('}')

@@ -99480,7 +99480,9 @@ function ModelHubEditor({ state, initial, actions, Wrap, readOnly, onBack, onDon
       }));
       if (!live2.current) return;
       const models2 = cloneModels(result?.models ?? []);
-      setDraft((current2) => ({ ...current2, models: models2 }));
+      if (models2.length > 0) {
+        setDraft((current2) => ({ ...current2, models: models2 }));
+      }
       setNotice(models2.length > 0 ? t("Fetched {count} models", { count: models2.length }) : t("No models were returned"));
     } catch (failure) {
       if (live2.current) setError(hostText(failure?.message ?? String(failure)));
@@ -120757,7 +120759,18 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null, initia
   const [manualExclReason, setManualExclReason] = (0, import_react134.useState)("");
   const [manualExclScope, setManualExclScope] = (0, import_react134.useState)("global");
   const paneRef = (0, import_react134.useRef)(null);
+  const mountedRef = (0, import_react134.useRef)(true);
+  const stateSeqRef = (0, import_react134.useRef)(0);
+  const openSeqRef = (0, import_react134.useRef)(0);
   const activeLang = LANGUAGE_NAME[language?.()] ?? void 0;
+  (0, import_react134.useEffect)(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stateSeqRef.current += 1;
+      openSeqRef.current += 1;
+    };
+  }, []);
   const syncSynthDraft = (spec) => {
     if (!spec) return;
     setSynthDraft({
@@ -120770,8 +120783,10 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null, initia
     });
   };
   const refreshState = (0, import_react134.useCallback)(async () => {
+    const seq = ++stateSeqRef.current;
     try {
       const data = await call("envisager-state");
+      if (!mountedRef.current || seq !== stateSeqRef.current) return;
       if (data && typeof data === "object") {
         setEvState({
           config: data.config ?? {},
@@ -120783,9 +120798,10 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null, initia
         });
       }
     } catch (err) {
+      if (!mountedRef.current || seq !== stateSeqRef.current) return;
       setError(err?.message || t("Could not load Envisager state"));
     } finally {
-      setLoadingState(false);
+      if (mountedRef.current && seq === stateSeqRef.current) setLoadingState(false);
     }
   }, []);
   const applyOpenedTree = (0, import_react134.useCallback)((nextTree, preferSynthesis = false) => {
@@ -120813,16 +120829,19 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null, initia
     setTab("explore");
   }, []);
   const handleOpenTree = (0, import_react134.useCallback)(async (treeId, preferSynthesis = false) => {
+    const seq = ++openSeqRef.current;
     setError("");
     setNotice("");
     setBusy("open");
     try {
       const res = await call("envisager-tree", { treeId });
+      if (!mountedRef.current || seq !== openSeqRef.current) return;
       if (res?.tree) applyOpenedTree(res.tree, preferSynthesis);
     } catch (err) {
+      if (!mountedRef.current || seq !== openSeqRef.current) return;
       setError(err?.message || t("Could not open this wish tree"));
     } finally {
-      setBusy("");
+      if (mountedRef.current && seq === openSeqRef.current) setBusy("");
     }
   }, [applyOpenedTree]);
   (0, import_react134.useEffect)(() => {
@@ -120847,10 +120866,19 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null, initia
     setTab("explore");
   }, [initialPrefill]);
   (0, import_react134.useEffect)(() => {
-    if (!activeRun?.id || activeRun.status !== "running") return void 0;
+    if (!activeRun?.id) return void 0;
+    if (activeRun.status !== "running") {
+      setBusy("");
+      return void 0;
+    }
+    let alive = true;
+    let inFlight = false;
     const timer3 = setInterval(async () => {
+      if (!alive || inFlight) return;
+      inFlight = true;
       try {
         const res = await call("harness-run", { runId: activeRun.id });
+        if (!alive) return;
         const run2 = res?.run;
         if (!run2) return;
         setActiveRun(run2);
@@ -120874,16 +120902,28 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null, initia
           setActiveRun(null);
         }
       } catch {
+      } finally {
+        inFlight = false;
       }
     }, 1200);
-    return () => clearInterval(timer3);
+    return () => {
+      alive = false;
+      clearInterval(timer3);
+    };
   }, [activeRun?.id, activeRun?.status, applyOpenedTree]);
   const handleCancelActiveRun = async () => {
     if (!activeRun?.id) return;
     try {
       const res = await call("harness-cancel", { runId: activeRun.id });
-      if (res?.run) setActiveRun(res.run);
+      setBusy("");
+      if (!res?.run || res.run.status !== "running") {
+        setNotice(t("Exploration cancelled."));
+        setActiveRun(null);
+      } else {
+        setActiveRun(res.run);
+      }
     } catch {
+      setBusy("");
     }
   };
   (0, import_react134.useEffect)(() => {
@@ -122276,6 +122316,8 @@ function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
   const [wikiScope, setWikiScope] = (0, import_react135.useState)("personal");
   const [docKey, setDocKey] = (0, import_react135.useState)("vision");
   const [docText, setDocText] = (0, import_react135.useState)("");
+  const docDirtyRef = (0, import_react135.useRef)(false);
+  const lastDocRef = (0, import_react135.useRef)("");
   const [docReason, setDocReason] = (0, import_react135.useState)("");
   const [searchQuery, setSearchQuery] = (0, import_react135.useState)("");
   const [searchHits2, setSearchHits] = (0, import_react135.useState)(null);
@@ -122338,10 +122380,14 @@ function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
   }, [refreshState, initialProjectId]);
   (0, import_react135.useEffect)(() => {
     if (!activeSyncRun?.id || activeSyncRun.status !== "running") return void 0;
+    let alive = true;
+    let inFlight = false;
     const timer3 = setInterval(async () => {
+      if (!alive || inFlight) return;
+      inFlight = true;
       try {
         const res = await call("harness-run", { runId: activeSyncRun.id });
-        if (!res?.run) return;
+        if (!alive || !res?.run) return;
         setActiveSyncRun(res.run);
         if (res.run.status !== "running") {
           clearInterval(timer3);
@@ -122353,9 +122399,14 @@ function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
           }
         }
       } catch {
+      } finally {
+        inFlight = false;
       }
     }, 1200);
-    return () => clearInterval(timer3);
+    return () => {
+      alive = false;
+      clearInterval(timer3);
+    };
   }, [activeSyncRun?.id, activeSyncRun?.status, refreshState, wikiScope, state.activeProjectId]);
   (0, import_react135.useEffect)(() => () => {
     clearTimeout(searchTimer.current);
@@ -122371,6 +122422,11 @@ function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [actions, deleteTarget]);
   (0, import_react135.useEffect)(() => {
+    const key = `${wikiScope}\0${docKey}`;
+    const switched = lastDocRef.current !== key;
+    if (!switched && docDirtyRef.current) return;
+    lastDocRef.current = key;
+    docDirtyRef.current = false;
     if (wikiScope === "personal") {
       setDocText(state.personal?.content ?? "");
     } else {
@@ -122501,6 +122557,7 @@ function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
         content: docText,
         reason: docReason.trim() || void 0
       });
+      docDirtyRef.current = false;
       setDocReason("");
       await refreshState(isPersonal ? state.activeProjectId : wikiScope);
       setNotice(t("Wiki document saved."));
@@ -122516,6 +122573,7 @@ function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
     setBusy(`revert:${entryId}`);
     try {
       await call("wiki-revert", { entryId });
+      docDirtyRef.current = false;
       await refreshState(wikiScope === "personal" ? state.activeProjectId : wikiScope);
       setNotice(t("Reverted document change."));
     } catch (err) {
@@ -122623,6 +122681,7 @@ function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
     setBusy("del-proj");
     try {
       await call("projects-delete", { id: deleteTarget.id });
+      if (editingProj?.id === deleteTarget.id) resetProjectForm();
       if (wikiScope === deleteTarget.id) setWikiScope("personal");
       setDeleteTarget(null);
       await refreshState();
@@ -122944,7 +123003,10 @@ function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
         value: docText,
         readOnly,
         placeholder: wikiScope === "personal" ? t("Write your lasting preferences, style choices, and standing rules in Markdown…") : t("Write project knowledge in Markdown (stored centrally, never inside the repo)…"),
-        onChange: (event) => setDocText(event.target.value)
+        onChange: (event) => {
+          docDirtyRef.current = true;
+          setDocText(event.target.value);
+        }
       }),
       (0, import_react135.createElement)(
         "div",
@@ -123048,7 +123110,11 @@ function WikiPane({ paneLeft, roster, actions, initialProjectId = null }) {
           type: "button",
           className: "bt-wk-ghost bt-wk-danger",
           onClick: handleCancelSyncRun
-        }, t("Cancel")) : null
+        }, t("Cancel")) : (0, import_react135.createElement)("button", {
+          type: "button",
+          className: "bt-wk-ghost",
+          onClick: () => setActiveSyncRun(null)
+        }, t("Dismiss"))
       ) : null,
       !isProject && personalOw.detected ? (0, import_react135.createElement)(
         "div",
@@ -123530,6 +123596,7 @@ function ProactivePane({ paneLeft, roster, actions }) {
   const [draftWinEnd, setDraftWinEnd] = (0, import_react136.useState)("6");
   const [draftRepoDir, setDraftRepoDir] = (0, import_react136.useState)("");
   const paneRef = (0, import_react136.useRef)(null);
+  const draftsInitRef = (0, import_react136.useRef)(false);
   const readOnly = Boolean(roster?.readOnly);
   const activeLang = LANGUAGE_NAME2[language?.()] ?? void 0;
   const syncDrafts = (0, import_react136.useCallback)((cfg) => {
@@ -123555,7 +123622,10 @@ function ProactivePane({ paneLeft, roster, actions }) {
           projects: projects2,
           availableModels: Array.isArray(data.availableModels) ? data.availableModels : []
         }));
-        if (nextCfg) syncDrafts(nextCfg);
+        if (nextCfg && !draftsInitRef.current) {
+          draftsInitRef.current = true;
+          syncDrafts(nextCfg);
+        }
         const fallbackId = projects2[0]?.id ?? "";
         setInspectProjId((prev) => projects2.some((proj) => proj.id === prev) ? prev : fallbackId);
         setOutsiderProjId((prev) => projects2.some((proj) => proj.id === prev) ? prev : fallbackId);
@@ -123604,28 +123674,48 @@ function ProactivePane({ paneLeft, roster, actions }) {
     } catch {
     }
   }, []);
+  const hasRunning = runs.some((r) => r.status === "running");
   const prevRunningRef = (0, import_react136.useRef)(false);
   (0, import_react136.useEffect)(() => {
     void refreshRuns();
   }, [refreshRuns]);
   (0, import_react136.useEffect)(() => {
-    const hasRunning = runs.some((r) => r.status === "running");
     if (prevRunningRef.current && !hasRunning) {
       void refreshState();
-    }
-    prevRunningRef.current = hasRunning;
-    if (!hasRunning) return void 0;
-    const timer3 = setInterval(() => {
-      void refreshRuns();
-      if (expandedRun?.id && expandedRun.status === "running") {
+      if (expandedRun?.id) {
         call("harness-run", { runId: expandedRun.id }).then((res) => {
           if (res?.run) setExpandedRun(res.run);
         }).catch(() => {
         });
       }
+    }
+    prevRunningRef.current = hasRunning;
+    if (!hasRunning) return void 0;
+    let alive = true;
+    let inFlight = false;
+    const timer3 = setInterval(async () => {
+      if (!alive || inFlight) return;
+      inFlight = true;
+      try {
+        await refreshRuns();
+        if (expandedRun?.id && expandedRun.status === "running") {
+          const res = await call("harness-run", { runId: expandedRun.id }).catch(() => null);
+          if (alive && res?.run) setExpandedRun(res.run);
+        }
+      } finally {
+        inFlight = false;
+      }
     }, 1200);
-    return () => clearInterval(timer3);
-  }, [runs, refreshRuns, refreshState, expandedRun?.id, expandedRun?.status]);
+    return () => {
+      alive = false;
+      clearInterval(timer3);
+    };
+  }, [hasRunning, refreshRuns, refreshState, expandedRun?.id, expandedRun?.status]);
+  (0, import_react136.useEffect)(() => {
+    if (!inspectProjId) return;
+    const saved = state.config.inspectionsByProject?.[inspectProjId]?.checks;
+    if (Array.isArray(saved)) setInspectChecks(saved);
+  }, [inspectProjId, state.config.inspectionsByProject]);
   const handleToggleRunTrace = async (runId) => {
     if (expandedRun?.id === runId) {
       setExpandedRun(null);
@@ -124123,8 +124213,12 @@ function ProactivePane({ paneLeft, roster, actions }) {
             value: draftTokenLimit,
             onChange: (event) => setDraftTokenLimit(event.target.value),
             onBlur: () => {
-              const next = Math.max(0, Number(draftTokenLimit) || 0);
-              if (next !== (state.config.idlePool?.dailyTokenLimit ?? 5e5)) {
+              const saved = state.config.idlePool?.dailyTokenLimit ?? 5e5;
+              const raw = draftTokenLimit.trim();
+              const parsed = raw === "" ? Number.NaN : Number(raw);
+              const next = Number.isFinite(parsed) && parsed >= 0 ? Math.trunc(parsed) : saved;
+              setDraftTokenLimit(String(next));
+              if (next !== saved) {
                 void saveConfig({ idlePool: { dailyTokenLimit: next } });
               }
             }
@@ -124143,8 +124237,10 @@ function ProactivePane({ paneLeft, roster, actions }) {
             value: draftWinStart,
             onChange: (event) => setDraftWinStart(event.target.value),
             onBlur: () => {
+              const saved = state.config.idlePool?.windowStartHour ?? 1;
               const next = Math.max(0, Math.min(23, Number(draftWinStart) || 0));
-              if (next !== (state.config.idlePool?.windowStartHour ?? 1)) {
+              setDraftWinStart(String(next));
+              if (next !== saved) {
                 void saveConfig({ idlePool: { windowStartHour: next } });
               }
             }
@@ -124163,8 +124259,10 @@ function ProactivePane({ paneLeft, roster, actions }) {
             value: draftWinEnd,
             onChange: (event) => setDraftWinEnd(event.target.value),
             onBlur: () => {
+              const saved = state.config.idlePool?.windowEndHour ?? 6;
               const next = Math.max(0, Math.min(23, Number(draftWinEnd) || 0));
-              if (next !== (state.config.idlePool?.windowEndHour ?? 6)) {
+              setDraftWinEnd(String(next));
+              if (next !== saved) {
                 void saveConfig({ idlePool: { windowEndHour: next } });
               }
             }
@@ -124264,8 +124362,10 @@ function ProactivePane({ paneLeft, roster, actions }) {
             value: draftQuietStart,
             onChange: (event) => setDraftQuietStart(event.target.value),
             onBlur: () => {
+              const saved = state.config.notificationPolicy?.quietHoursStart ?? 23;
               const next = Math.max(0, Math.min(23, Number(draftQuietStart) || 0));
-              if (next !== (state.config.notificationPolicy?.quietHoursStart ?? 23)) {
+              setDraftQuietStart(String(next));
+              if (next !== saved) {
                 void saveConfig({ notificationPolicy: { quietHoursStart: next } });
               }
             }
@@ -124284,8 +124384,10 @@ function ProactivePane({ paneLeft, roster, actions }) {
             value: draftQuietEnd,
             onChange: (event) => setDraftQuietEnd(event.target.value),
             onBlur: () => {
+              const saved = state.config.notificationPolicy?.quietHoursEnd ?? 8;
               const next = Math.max(0, Math.min(23, Number(draftQuietEnd) || 0));
-              if (next !== (state.config.notificationPolicy?.quietHoursEnd ?? 8)) {
+              setDraftQuietEnd(String(next));
+              if (next !== saved) {
                 void saveConfig({ notificationPolicy: { quietHoursEnd: next } });
               }
             }

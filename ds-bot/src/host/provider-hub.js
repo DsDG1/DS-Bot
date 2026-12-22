@@ -385,7 +385,6 @@ export function install(rt, { fetchImpl } = {}) {
     const entries = readMeta().providers.filter(entry => entry.models.length > 0)
     try {
       const section = llmSection(settings)
-      const revision = section?.revision
       const userProviders = isRecord(section?.user?.providers) ? section.user.providers : {}
       const staleIds = Object.keys(userProviders)
         .filter(key => key.startsWith(PROVIDER_HUB_PROVIDER_PREFIX) && !entries.some(entry => entry.id === key))
@@ -393,7 +392,7 @@ export function install(rt, { fetchImpl } = {}) {
 
       if (entries.length === 0) {
         if (ops.length > 0) {
-          await settings.mutate(PI_AI, ops, revision)
+          await settings.mutate(PI_AI, ops, llmSection(settings)?.revision)
           rt.dropCatalog?.()
         }
         try {
@@ -417,15 +416,26 @@ export function install(rt, { fetchImpl } = {}) {
       }
       await credentials.set(PROVIDER_HUB_RELAY_KEY, info.secret)
 
-      for (const entry of entries) {
-        const profile = buildProfile(entry, info.urlFor(entry.id))
-        const stored = userProviders[entry.id]
-        if (JSON.stringify(stored) === JSON.stringify(profile)) continue
-        ops.push({ op: 'set', path: ['providers', entry.id], value: profile })
-      }
-      if (ops.length > 0) {
-        await settings.mutate(PI_AI, ops, revision)
-        rt.dropCatalog?.()
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const freshSection = llmSection(settings)
+        const freshProviders = isRecord(freshSection?.user?.providers) ? freshSection.user.providers : {}
+        const freshStale = Object.keys(freshProviders)
+          .filter(key => key.startsWith(PROVIDER_HUB_PROVIDER_PREFIX) && !entries.some(entry => entry.id === key))
+        const nextOps = freshStale.map(id => ({ op: 'unset', path: ['providers', id] }))
+        for (const entry of entries) {
+          const profile = buildProfile(entry, info.urlFor(entry.id))
+          const stored = freshProviders[entry.id]
+          if (JSON.stringify(stored) === JSON.stringify(profile)) continue
+          nextOps.push({ op: 'set', path: ['providers', entry.id], value: profile })
+        }
+        if (nextOps.length === 0) break
+        try {
+          await settings.mutate(PI_AI, nextOps, freshSection?.revision)
+          rt.dropCatalog?.()
+          break
+        } catch (err) {
+          if (attempt === 2 || !/revision|conflict|stale/i.test(String(err?.message ?? err?.code ?? ''))) throw err
+        }
       }
       syncError = null
     } catch (error) {
@@ -479,79 +489,91 @@ export function install(rt, { fetchImpl } = {}) {
 
   async function save(body) {
     assertWritable()
-    const raw = isRecord(body) ? body : {}
-    const current = readMeta()
-    const existingId = typeof raw.id === 'string' ? raw.id.trim() : ''
-    const existing = existingId !== '' ? current.providers.find(entry => entry.id === existingId) : undefined
-    if (existingId !== '' && !existing) throw invalid('Provider not found')
-
-    const requestedPreset = raw.presetId === null || raw.presetId === '' ? undefined : raw.presetId
-    const catalog = typeof requestedPreset === 'string'
-      ? hubCatalogEntry(requestedPreset)
-      : raw.presetId === undefined && existing?.presetId
-        ? hubCatalogEntry(existing.presetId)
-        : undefined
-    if (typeof requestedPreset === 'string' && !catalog) throw invalid('Unknown provider preset')
-    if (existing && requestedPreset !== undefined && requestedPreset !== existing.presetId) {
-      throw invalid('A provider preset cannot be changed after creation')
-    }
-
-    const protocol = String(raw.protocol ?? existing?.protocol ?? catalog?.defaultProtocol ?? 'openai-completions').trim()
-    if (!PROTOCOLS.includes(protocol)) throw invalid(`The protocol must be one of ${PROTOCOLS.join(', ')}`)
-    const catalogProtocols = catalog ? Object.keys(catalog.protocols) : undefined
-    if (catalogProtocols && !catalogProtocols.includes(protocol)) {
-      throw invalid(`${catalog.name} does not support the ${protocol} protocol`)
-    }
-    const rawBaseURL = raw.baseURL !== undefined && String(raw.baseURL).trim() !== ''
-      ? raw.baseURL
-      : existing?.baseURL ?? catalog?.protocols?.[protocol] ?? catalog?.protocols?.[catalog?.defaultProtocol]
-    const baseURL = checkEndpoint(rawBaseURL)
-    const name = cleanName(raw.name ?? existing?.name ?? catalog?.name)
-    const billing = BILLING.has(raw.billing)
-      ? raw.billing
-      : catalog?.billing ?? existing?.billing ?? 'api'
-    const kind = raw.kind === 'subscription' || raw.kind === 'api'
-      ? raw.kind
-      : catalog?.kind ?? existing?.kind ?? (billing === 'api' ? 'api' : 'subscription')
-    const rawModels = raw.models !== undefined ? raw.models : existing?.models ?? catalog?.models ?? []
-    const models = sanitizeModels(rawModels)
-    const presetId = existing?.presetId ?? catalog?.id
-    const requireKey = typeof raw.requireKey === 'boolean'
-      ? raw.requireKey
-      : existing?.requireKey ?? Boolean(presetId)
-
-    const typedKey = typeof raw.apiKey === 'string' && raw.apiKey.trim() !== '' ? checkKey(raw.apiKey) : undefined
-    const removeKey = raw.removeKey === true
-    const id = existing?.id ?? allocateRouteId(presetId, current.providers)
-    const secretName = secretNameForProvider(id)
-    const storedKey = (await readSecret(secretName)) !== undefined
-    if (typedKey === undefined && !removeKey && requireKey && !storedKey) throw invalid('Enter the API key')
-
-    const now = Date.now()
-    const entry = {
-      id,
-      name,
-      ...(presetId ? { presetId } : {}),
-      kind,
-      billing,
-      protocol,
-      baseURL,
-      models,
-      requireKey,
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
-    }
-    const nextMeta = {
-      version: META_VERSION,
-      providers: existing
-        ? current.providers.map(item => (item.id === id ? entry : item))
-        : [...current.providers, entry],
-    }
     return serialize(async () => {
-      writeMeta(nextMeta)
+      const raw = isRecord(body) ? body : {}
+      const current = readMeta()
+      const existingId = typeof raw.id === 'string' ? raw.id.trim() : ''
+      const existing = existingId !== '' ? current.providers.find(entry => entry.id === existingId) : undefined
+      if (existingId !== '' && !existing) throw invalid('Provider not found')
+      if (!existing && current.providers.length >= MAX_PROVIDERS) {
+        throw invalid(`At most ${MAX_PROVIDERS} providers are allowed`)
+      }
+
+      const requestedPreset = raw.presetId === null || raw.presetId === '' ? undefined : raw.presetId
+      const catalog = typeof requestedPreset === 'string'
+        ? hubCatalogEntry(requestedPreset)
+        : raw.presetId === undefined && existing?.presetId
+          ? hubCatalogEntry(existing.presetId)
+          : undefined
+      if (typeof requestedPreset === 'string' && !catalog) throw invalid('Unknown provider preset')
+      if (existing && requestedPreset !== undefined && requestedPreset !== existing.presetId) {
+        throw invalid('A provider preset cannot be changed after creation')
+      }
+
+      const protocol = String(raw.protocol ?? existing?.protocol ?? catalog?.defaultProtocol ?? 'openai-completions').trim()
+      if (!PROTOCOLS.includes(protocol)) throw invalid(`The protocol must be one of ${PROTOCOLS.join(', ')}`)
+      const catalogProtocols = catalog ? Object.keys(catalog.protocols) : undefined
+      if (catalogProtocols && !catalogProtocols.includes(protocol)) {
+        throw invalid(`${catalog.name} does not support the ${protocol} protocol`)
+      }
+      const rawBaseURL = raw.baseURL !== undefined && String(raw.baseURL).trim() !== ''
+        ? raw.baseURL
+        : existing?.baseURL ?? catalog?.protocols?.[protocol] ?? catalog?.protocols?.[catalog?.defaultProtocol]
+      const baseURL = checkEndpoint(rawBaseURL)
+      const name = cleanName(raw.name ?? existing?.name ?? catalog?.name)
+      const billing = BILLING.has(raw.billing)
+        ? raw.billing
+        : catalog?.billing ?? existing?.billing ?? 'api'
+      const kind = raw.kind === 'subscription' || raw.kind === 'api'
+        ? raw.kind
+        : catalog?.kind ?? existing?.kind ?? (billing === 'api' ? 'api' : 'subscription')
+      const rawModels = raw.models !== undefined ? raw.models : existing?.models ?? catalog?.models ?? []
+      const models = sanitizeModels(rawModels)
+      const presetId = existing?.presetId ?? catalog?.id
+      const requireKey = typeof raw.requireKey === 'boolean'
+        ? raw.requireKey
+        : existing?.requireKey ?? Boolean(presetId)
+
+      const typedKey = typeof raw.apiKey === 'string' && raw.apiKey.trim() !== '' ? checkKey(raw.apiKey) : undefined
+      const removeKey = raw.removeKey === true
+      const id = existing?.id ?? allocateRouteId(presetId, current.providers)
+      const secretName = secretNameForProvider(id)
+      const storedKey = (await readSecret(secretName)) !== undefined
+      if (typedKey === undefined && !removeKey && requireKey && !storedKey) throw invalid('Enter the API key')
+
+      const now = Date.now()
+      const entry = {
+        id,
+        name,
+        ...(presetId ? { presetId } : {}),
+        kind,
+        billing,
+        protocol,
+        baseURL,
+        models,
+        requireKey,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      }
+      const nextMeta = {
+        version: META_VERSION,
+        providers: existing
+          ? current.providers.map(item => (item.id === id ? entry : item))
+          : [...current.providers, entry],
+      }
+      // Write secret before committing metadata so a vault error never leaves a dangling entry.
       if (typedKey !== undefined) {
         await writeSecret(secretName, typedKey, `Provider hub key for ${name}`)
-      } else if (removeKey) {
+      }
+      try {
+        writeMeta(nextMeta)
+      } catch (err) {
+        if (!existing && typedKey !== undefined) {
+          await deleteSecret(secretName).catch(() => {})
+        }
+        throw err
+      }
+      if (typedKey === undefined && removeKey) {
         await deleteSecret(secretName)
       }
       await syncLocked()
@@ -561,16 +583,16 @@ export function install(rt, { fetchImpl } = {}) {
 
   async function remove(body) {
     assertWritable()
-    const raw = isRecord(body) ? body : {}
-    const id = typeof raw.id === 'string' ? raw.id.trim() : ''
-    const current = readMeta()
-    const existing = current.providers.find(entry => entry.id === id)
-    if (!existing) throw invalid('Provider not found')
-    const nextMeta = {
-      version: META_VERSION,
-      providers: current.providers.filter(entry => entry.id !== id),
-    }
     return serialize(async () => {
+      const raw = isRecord(body) ? body : {}
+      const id = typeof raw.id === 'string' ? raw.id.trim() : ''
+      const current = readMeta()
+      const existing = current.providers.find(entry => entry.id === id)
+      if (!existing) throw invalid('Provider not found')
+      const nextMeta = {
+        version: META_VERSION,
+        providers: current.providers.filter(entry => entry.id !== id),
+      }
       writeMeta(nextMeta)
       try {
         await deleteSecret(secretNameForProvider(id))
@@ -681,13 +703,21 @@ export function install(rt, { fetchImpl } = {}) {
 
   rt.ctx.effect(() => {
     disposed = false
-    void (async () => {
-      try {
-        await rt.load?.()
-        if (disposed || isReadOnly()) return
-        await serialize(async () => { await syncLocked() })
-      } catch { /* keep boot non-fatal */ }
-    })()
+    const scheduleSync = () => {
+      void (async () => {
+        try {
+          await rt.load?.()
+          if (disposed || isReadOnly()) return
+          await serialize(async () => { await syncLocked() })
+        } catch { /* keep boot non-fatal */ }
+      })()
+    }
+    scheduleSync()
+    if (typeof rt.ctx.inject === 'function') {
+      rt.ctx.inject(['settings', 'credentials'], () => {
+        if (!disposed) scheduleSync()
+      })
+    }
     return () => {
       disposed = true
       return closeRelay()

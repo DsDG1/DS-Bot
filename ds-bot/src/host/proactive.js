@@ -3,6 +3,7 @@
 // Stored cleanly under <home>/proactive/ without modifying state.json or source repos.
 import { execFile as execFileCb } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { lstat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { stableCacheKey } from './cache-key.js'
@@ -186,6 +187,11 @@ export function install(rt) {
   let maintenanceInFlight = null
   let tickInFlight = false
   const inspectionsInFlight = new Set()
+  const expandInFlight = new Set()
+  const proactiveInvalidateCaches = () => {
+    configCache = null
+    findingsCache = null
+  }
 
   const getConfigSync = () => {
     if (configCache === null) {
@@ -253,10 +259,12 @@ export function install(rt) {
     return undefined
   }
 
-  async function callAuxText(role, system, user, cacheTag) {
+  async function callAuxText(role, system, user, cacheTag, { signal } = {}) {
     const modelRef = await resolveAuxModelRef(role)
     if (!modelRef) throw badRequest('No available non-CLI model configured', 'bot/no-model')
     const route = splitRef(modelRef)
+    const timeoutSignal = AbortSignal.timeout(MODEL_TIMEOUT_MS)
+    const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
     const callOptions = {
       provider: route.provider,
       model: route.model,
@@ -264,7 +272,7 @@ export function install(rt) {
       system,
       messages: [{ role: 'user', content: [{ type: 'text', text: user }] }],
       maxTokens: DEFAULT_MAX_TOKENS,
-      signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+      signal: combinedSignal,
     }
     const assembler = await (rt.assembleLlm
       ? rt.assembleLlm(callOptions)
@@ -285,7 +293,7 @@ export function install(rt) {
     if (!modelRef) throw badRequest('No available non-CLI model configured', 'bot/no-model')
     const route = splitRef(modelRef)
     if (tools.length === 0) {
-      const { raw } = await callAuxText(role, system, user, cacheTag)
+      const { raw } = await callAuxText(role, system, user, cacheTag, { signal })
       return { raw, modelRef, toolCallCount: 0, evidence: [] }
     }
     const res = await runDeepHarness(rt, {
@@ -533,8 +541,12 @@ export function install(rt) {
       // Deliberate ZERO-HISTORY isolation: do NOT load Living Wiki, memory, decisions, or git log.
       let readmeSurface = ''
       if (proj?.rootDir) {
-        const rawReadme = await readTextPrefix(join(proj.rootDir, 'README.md'), 1_200 * 4 + 16)
-        if (rawReadme.trim()) readmeSurface = clip(rawReadme, 1_200)
+        const readmePath = join(proj.rootDir, 'README.md')
+        const info = await lstat(readmePath).catch(() => undefined)
+        if (info?.isFile() && !info.isSymbolicLink()) {
+          const rawReadme = await readTextPrefix(readmePath, 1_200 * 4 + 16)
+          if (rawReadme.trim()) readmeSurface = clip(rawReadme, 1_200)
+        }
       }
       const tools = proj?.rootDir
         ? createProjectHarnessTools(rt, { workDir: proj.rootDir, profile: 'outsider' })
@@ -620,16 +632,24 @@ export function install(rt) {
       finding.status = 'excluded'
     } else if (action === 'expand') {
       if (typeof rt.envisagerStart !== 'function') throw badRequest('Envisager is unavailable')
-      const scope = finding.projectId ? { kind: 'project', projectId: finding.projectId } : { kind: 'blank' }
-      const started = await rt.envisagerStart({
-        mode: finding.kind === 'opportunity' ? 'explore' : 'project',
-        scope,
-        prompt: `${finding.title}\n${finding.summary}`,
-        ...(language ? { language } : {}),
-      })
-      treeId = started?.tree?.id
-      finding.status = 'expanded'
-      if (treeId) finding.treeId = treeId
+      if (expandInFlight.has(finding.id)) {
+        throw badRequest('This finding is already being expanded into a Wish Tree', 'bot/busy')
+      }
+      expandInFlight.add(finding.id)
+      try {
+        const scope = finding.projectId ? { kind: 'project', projectId: finding.projectId } : { kind: 'blank' }
+        const started = await rt.envisagerStart({
+          mode: finding.kind === 'opportunity' ? 'explore' : 'project',
+          scope,
+          prompt: `${finding.title}\n${finding.summary}`,
+          ...(language ? { language } : {}),
+        })
+        treeId = started?.tree?.id
+        finding.status = 'expanded'
+        if (treeId) finding.treeId = treeId
+      } finally {
+        expandInFlight.delete(finding.id)
+      }
     } else if (action === 'dismiss') {
       finding.status = 'dismissed'
     } else {
@@ -904,7 +924,13 @@ export function install(rt) {
       let fetchStatus = 'skipped'
       if (fetchUpstream) {
         try {
-          await execFile('git', ['fetch', 'origin'], { cwd: gitRoot, timeout: 15_000, windowsHide: true })
+          await execFile('git', [
+            '-c', 'core.fsmonitor=false',
+            '-c', 'core.hooksPath=/dev/null',
+            '-c', 'core.sshCommand=false',
+            '-c', 'credential.helper=',
+            'fetch', 'origin',
+          ], { cwd: gitRoot, timeout: 15_000, windowsHide: true })
           fetchStatus = 'ok'
         } catch (error) {
           fetchStatus = `failed: ${clip(error?.message ?? 'fetch error', 120)}`
@@ -920,7 +946,11 @@ export function install(rt) {
         upstreamLog = await runGit(['log', '--oneline', '-n', '15']).catch(() => '')
       }
       const commitLines = upstreamLog ? upstreamLog.split('\n').filter(Boolean) : []
-      const customDoc = await readTextPrefix(join(gitRoot, 'CUSTOMIZATION.md'), 1_200 * 4 + 16)
+      const customPath = join(gitRoot, 'CUSTOMIZATION.md')
+      const customInfo = await lstat(customPath).catch(() => undefined)
+      const customDoc = customInfo?.isFile() && !customInfo.isSymbolicLink()
+        ? await readTextPrefix(customPath, 1_200 * 4 + 16)
+        : ''
       const customExcerpt = customDoc.trim() ? clip(customDoc, 1_200) : 'No CUSTOMIZATION.md found.'
 
       const summary = commitLines.length > 0 && aheadSource === 'HEAD..origin/main'
@@ -1036,6 +1066,9 @@ export function install(rt) {
       tickInFlight = true
       void (async () => {
         try {
+          await rt.load?.()
+          await rt.projectsReady?.()
+          if (rt.readOnly?.() !== undefined) return
           await proactiveIdleRun({ force: false }).catch(() => {})
           const cfg = getConfigSync()
           const now = Date.now()
@@ -1079,6 +1112,7 @@ export function install(rt) {
     proactiveIdleRun,
     proactiveRunSelfMaintenance,
     proactiveSweep,
+    proactiveInvalidateCaches,
     modelForRole,
   })
 }
