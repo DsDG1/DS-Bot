@@ -193,9 +193,10 @@ class WorkerHandle {
 }
 
 function spawnWorker(readyTimeoutMs = 15_000) {
+  const heapArg = '--max-old-space-size=192'
   const args = probePermissionFlag()
-    ? ['--permission', ...workerReadAllowArgs(), WORKER_SCRIPT]
-    : [WORKER_SCRIPT]
+    ? [heapArg, '--permission', ...workerReadAllowArgs(), WORKER_SCRIPT]
+    : [heapArg, WORKER_SCRIPT]
 
   const child = spawn(process.execPath, args, {
     env: minimalWorkerEnv(),

@@ -3,7 +3,7 @@
 // directory named by `.openwiki.json`). DS Bot only reads those files; it never
 // writes into a project repository.
 import { execFile as execFileCb } from 'node:child_process'
-import { closeSync, existsSync, lstatSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, existsSync, lstatSync, openSync, readSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
@@ -103,13 +103,58 @@ export function validateWikiDirectory(raw) {
   return segments.join('/')
 }
 
+function assertContainedNoSymlink(rootDir, targetPath) {
+  const root = resolve(String(rootDir ?? ''))
+  const target = resolve(String(targetPath ?? ''))
+  if (!(target === root || target.startsWith(`${root}${sep}`))) return false
+  let rootReal
+  try {
+    rootReal = realpathSync(root)
+  } catch {
+    return false
+  }
+  const rel = target.slice(root.length).replace(/^[\\/]+/, '')
+  if (rel !== '') {
+    let cursor = root
+    for (const seg of rel.split(/[\\/]+/)) {
+      if (!seg || seg === '.') continue
+      if (seg === '..') return false
+      cursor = join(cursor, seg)
+      try {
+        const st = lstatSync(cursor)
+        if (st.isSymbolicLink()) return false
+      } catch (err) {
+        if (err?.code === 'ENOENT') break
+        return false
+      }
+    }
+  }
+  let check = target
+  while (true) {
+    try {
+      const resolved = realpathSync(check)
+      return resolved === rootReal || resolved.startsWith(`${rootReal}${sep}`)
+    } catch (err) {
+      if (err?.code !== 'ENOENT') return false
+      const parent = resolve(check, '..')
+      if (parent === check) return false
+      check = parent
+    }
+  }
+}
+
 function unquoteScalar(raw) {
   const text = String(raw ?? '').trim()
   if (text === '') return ''
   if ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'"))) {
     const inner = text.slice(1, -1)
     if (text.startsWith('"')) {
-      return inner.replace(/\\"/g, '"').replace(/\\\\/g, '\\').replace(/\\n/g, '\n')
+      return inner.replace(/\\([\\nrt"'])/g, (_m, ch) => {
+        if (ch === 'n') return '\n'
+        if (ch === 'r') return '\r'
+        if (ch === 't') return '\t'
+        return ch
+      })
     }
     return inner.replace(/''/g, "'")
   }
@@ -426,8 +471,8 @@ export function discoverOpenWiki(rootDir) {
   }
 
   const dir = resolve(root, dirRelative)
-  if (!(dir === root || dir.startsWith(`${root}${sep}`))) {
-    return { detected: false, reason: 'invalid-wiki-directory', root, rootDir: root, configured: false, configError }
+  if (!(dir === root || dir.startsWith(`${root}${sep}`)) || !assertContainedNoSymlink(root, dir)) {
+    return { detected: false, reason: 'invalid-wiki-directory', root, rootDir: root, configured: false, configError: configError || 'symlink-escape' }
   }
   const dirStat = safeStat(dir)
   if (!dirStat?.isDirectory()) {
@@ -465,6 +510,7 @@ function resolvePageTarget(info, inputPath) {
   if (!normalized.toLowerCase().endsWith('.md')) return undefined
   const filePath = resolve(info.dir, ...segments)
   if (!(filePath === info.dir || filePath.startsWith(`${info.dir}${sep}`))) return undefined
+  if (!assertContainedNoSymlink(info.dir, filePath)) return undefined
   return { relPath: segments.join('/'), filePath }
 }
 
@@ -544,7 +590,6 @@ export async function detectOpenWikiCli({ pathEnv = process.env.PATH, extraDirs 
     '/usr/local/bin',
     join(home, '.local', 'bin'),
     join(home, '.bun', 'bin'),
-    join(process.cwd(), 'node_modules', '.bin'),
   ].filter((dir, idx, list) => typeof dir === 'string' && dir.trim() !== '' && list.indexOf(dir) === idx)
 
   const binNames = process.platform === 'win32' ? ['openwiki.cmd', 'openwiki.exe', 'openwiki'] : ['openwiki']
@@ -722,7 +767,10 @@ function formatOkfPage({ type = 'concept', title, description = '', tags = [], s
     fm.push('tags:')
     for (const tag of cleanTags) fm.push(`  - ${yamlQuote(tag)}`)
   }
-  fm.push(`status: ${status || 'stable'}`)
+  const safeStatus = /^[a-z0-9_-]{1,32}$/i.test(String(status || '').trim())
+    ? String(status).trim()
+    : yamlQuote(clip(String(status || 'stable').replace(/[\r\n]+/g, ' '), 40))
+  fm.push(`status: ${safeStatus}`)
   if (staleAfter) fm.push(`stale_after: ${staleAfter}`)
   fm.push('generated:')
   fm.push('  by: ds-bot-openwiki')
@@ -745,6 +793,13 @@ function formatOkfPage({ type = 'concept', title, description = '', tags = [], s
 
 export async function writeOkfPages(targetDir, { title = 'Project Wiki', quickstart = '', pages = [], commitSha = '', staleDays = 90 } = {}) {
   const root = resolve(String(targetDir ?? ''))
+  try {
+    if (existsSync(root) && lstatSync(root).isSymbolicLink()) {
+      throw new Error(`Refusing to write OpenWiki into symlink directory: ${root}`)
+    }
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err
+  }
   const now = new Date()
   const nowIso = now.toISOString()
   const staleAfter = new Date(now.getTime() + staleDays * 24 * 60 * 60_000).toISOString().slice(0, 10)
@@ -760,6 +815,7 @@ export async function writeOkfPages(targetDir, { title = 'Project Wiki', quickst
     if (!pageTitle || !content) continue
     const outPath = resolve(root, ...relPath.split('/'))
     if (!(outPath === root || outPath.startsWith(`${root}${sep}`))) continue
+    if (existsSync(root) && !assertContainedNoSymlink(root, outPath)) continue
     const outDir = resolve(outPath, '..')
     const formatted = formatOkfPage({
       type: rawPage.type || 'concept',

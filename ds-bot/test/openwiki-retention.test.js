@@ -644,3 +644,28 @@ test('OpenWiki built-in OKF sync writes to managed central dir without polluting
   const personal = await rt.wikiReadDoc({ scope: 'personal' })
   assert.match(personal.content, /Always use pure ESM/)
 })
+
+test('openwiki blocks intermediate-directory symlink read/write escapes and sanitizes YAML status', async () => {
+  const { symlink } = await import('node:fs/promises')
+  const repoDir = await makeTempDir('ds-bot-ow-sym-')
+  const outsideDir = await makeTempDir('ds-bot-ow-out-')
+  await writeOpenWikiFixture(repoDir)
+  await writeFile(join(outsideDir, 'secret.md'), '# Secret\n\nTOP_SECRET_DATA\n')
+  await symlink(outsideDir, join(repoDir, 'openwiki', 'escape'))
+
+  const escaped = readOpenWikiPage(repoDir, 'escape/secret.md')
+  assert.equal(escaped, undefined, 'must not follow intermediate symlink directory on read')
+
+  const { writeOkfPages } = await import('../src/host/openwiki.js')
+  const res = await writeOkfPages(join(repoDir, 'openwiki'), {
+    title: 'Safe',
+    pages: [
+      { path: 'escape/pwn.md', title: 'Pwn', content: 'nope' },
+      { path: 'normal.md', title: 'Normal', status: 'stable\ninjected: true', content: 'ok' },
+    ],
+  })
+  assert.equal(res.pages.length, 1)
+  await assert.rejects(() => stat(join(outsideDir, 'pwn.md')))
+  const normal = await readFile(join(repoDir, 'openwiki', 'normal.md'), 'utf8')
+  assert.doesNotMatch(normal, /\ninjected:/m)
+})

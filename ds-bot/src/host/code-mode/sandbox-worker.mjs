@@ -1144,33 +1144,66 @@ function runEvaluation(quickjs, frame, onDone) {
     return String(ctx.dump(errHandle) ?? 'Unknown error')
   }
 
+  function readOwnDataStringProp(handle, key) {
+    try {
+      const desc = ctx.getOwnPropertyDescriptor?.(handle, key)
+      if (desc && typeof desc === 'object' && 'value' in desc) {
+        const val = desc.value
+        try {
+          if (val && ctx.typeof(val) === 'string') return ctx.getString(val)
+          return ''
+        } finally {
+          val?.dispose?.()
+        }
+      }
+    } catch {}
+    const propH = ctx.getProp(handle, key)
+    try {
+      return ctx.typeof(propH) === 'string' ? ctx.getString(propH) : ''
+    } finally {
+      propH.dispose()
+    }
+  }
+
   function extractErrorInfo(errHandle) {
-    // Lift limits before reading error properties so OOM/interrupt cannot block diagnostics.
-    rt.removeInterruptHandler()
-    rt.setMemoryLimit(-1)
+    // Keep a bounded diagnostic CPU deadline and heap headroom so a thrown object
+    // with a malicious getter on name/message/stack/toolUseId cannot hang or OOM.
+    const diagDeadline = Date.now() + 50
+    let diagTimedOut = false
+    rt.setInterruptHandler(() => {
+      if (Date.now() >= diagDeadline) {
+        diagTimedOut = true
+        return true
+      }
+      return false
+    })
+    try {
+      const baseMem = Number.isFinite(heapBytes) && heapBytes > 0 ? heapBytes : DEFAULT_HEAP_BYTES
+      rt.setMemoryLimit(baseMem + 2 * 1024 * 1024)
+    } catch {}
 
     let name = ''
     let rawMessage = ''
     let stack = ''
     let toolUseId
 
-    if (ctx.typeof(errHandle) === 'object' && !isNullHandle(errHandle)) {
-      const nameH = ctx.getProp(errHandle, 'name')
-      const msgH = ctx.getProp(errHandle, 'message')
-      const stackH = ctx.getProp(errHandle, 'stack')
-      const idH = ctx.getProp(errHandle, 'toolUseId')
-
-      if (ctx.typeof(nameH) === 'string') name = ctx.getString(nameH)
-      if (ctx.typeof(msgH) === 'string') rawMessage = ctx.getString(msgH)
-      if (ctx.typeof(stackH) === 'string') stack = ctx.getString(stackH)
-      if (ctx.typeof(idH) === 'string') toolUseId = ctx.getString(idH)
-
-      nameH.dispose()
-      msgH.dispose()
-      stackH.dispose()
-      idH.dispose()
-    } else {
-      rawMessage = String(ctx.dump(errHandle) ?? '')
+    try {
+      if (ctx.typeof(errHandle) === 'object' && !isNullHandle(errHandle)) {
+        name = readOwnDataStringProp(errHandle, 'name')
+        rawMessage = readOwnDataStringProp(errHandle, 'message')
+        stack = readOwnDataStringProp(errHandle, 'stack')
+        const idVal = readOwnDataStringProp(errHandle, 'toolUseId')
+        if (idVal) toolUseId = idVal
+      } else if (ctx.typeof(errHandle) === 'string') {
+        rawMessage = ctx.getString(errHandle)
+      } else if (ctx.typeof(errHandle) === 'number' || ctx.typeof(errHandle) === 'boolean') {
+        rawMessage = String(ctx.dump(errHandle) ?? '')
+      }
+    } catch {
+      if (!rawMessage) rawMessage = diagTimedOut ? 'Error getter exceeded diagnostic limit' : ''
+    } finally {
+      rt.removeInterruptHandler()
+      rt.setMemoryLimit(-1)
     }
 
     let origin = 'program'
@@ -1832,18 +1865,28 @@ function runDryRunEvaluation(quickjs, frame, onDone) {
   }
 
   function readDryErrorMessage(errHandle) {
-    rt.removeInterruptHandler()
-    rt.setMemoryLimit(-1)
+    const diagDeadline = Date.now() + 50
+    rt.setInterruptHandler(() => Date.now() >= diagDeadline)
     try {
-      if (ctx.typeof(errHandle) === 'object') {
+      const baseMem = Number.isFinite(heapBytes) && heapBytes > 0 ? heapBytes : DEFAULT_DRY_RUN_HEAP_BYTES
+      rt.setMemoryLimit(baseMem + 2 * 1024 * 1024)
+    } catch {}
+    try {
+      const t = ctx.typeof(errHandle)
+      if (t === 'string') return ctx.getString(errHandle)
+      if (t === 'number' || t === 'boolean') return String(ctx.dump(errHandle) ?? '')
+      if (t === 'object') {
         const msgH = ctx.getProp(errHandle, 'message')
         const msg = ctx.typeof(msgH) === 'string' ? ctx.getString(msgH) : ''
         msgH.dispose()
         if (msg) return msg
       }
-      return String(ctx.dump(errHandle) ?? 'Dry-run error')
+      return 'Dry-run error'
     } catch {
       return 'Dry-run error'
+    } finally {
+      rt.removeInterruptHandler()
+      rt.setMemoryLimit(-1)
     }
   }
 

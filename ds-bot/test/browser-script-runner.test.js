@@ -206,3 +206,25 @@ test('cumulative multi-chunk allocation triggers interrupt-handler OOM cleanly',
     /out of memory/i,
   )
 })
+
+test('malicious infinite error getter and timer flood are bounded cleanly', async () => {
+  const started = Date.now()
+  await assert.rejects(
+    runIsolatedScript(
+      'throw { get message() { while (true) {} } }',
+      {},
+      { timeout: 5_000 },
+    ),
+    /Script failed/i,
+  )
+  assert.ok(Date.now() - started < 3_000, 'error getter must terminate within diagnostic deadline')
+
+  await assert.rejects(
+    runIsolatedScript(
+      'for (let i = 0; i < 300; i++) { setTimeout(() => {}, 1000) } return 1',
+      {},
+      { timeout: 5_000 },
+    ),
+    /Too many active timers/i,
+  )
+})

@@ -148,7 +148,7 @@ export function harnessBridgeRoutes(rt) {
           slug: body.slug,
           vision: body.vision,
           riskPolicy: body.riskPolicy,
-        })
+        }, { isHostUi: true })
       },
     },
     'harness-assign': {
@@ -160,21 +160,21 @@ export function harnessBridgeRoutes(rt) {
         const targetId = String(body.targetId ?? '').trim()
         const projectIds = Array.isArray(body.projectIds) ? body.projectIds : (body.projectId ? [String(body.projectId)] : [])
         const mode = body.mode === 'add' || body.mode === 'remove' ? body.mode : 'replace'
-        return rt.assignHarnessProjects({ targetType, targetId, projectIds, mode })
+        return rt.assignHarnessProjects({ targetType, targetId, projectIds, mode }, { isHostUi: true })
       },
     },
     'harness-tasks': {
       readOnly: true,
       handler: async ({ body }) => {
         await rt.load()
-        return { tasks: await rt.harnessTasksList({ projectId: body?.projectId }) }
+        return { tasks: await rt.harnessTasksList({ projectId: body?.projectId, isHostUi: true }) }
       },
     },
     'harness-task-cancel': {
       readOnly: false,
       handler: async ({ body }) => {
         await rt.load()
-        return rt.cancelHarnessTask(String(body.taskId ?? ''))
+        return rt.cancelHarnessTask(String(body.taskId ?? ''), { isHostUi: true })
       },
     },
   }
@@ -242,10 +242,13 @@ export function install(rt) {
     if (room && Array.isArray(room.assignedProjects)) rawIds.push(...room.assignedProjects)
     const bot = botId ? rt.botOf?.(botId) : undefined
     if (bot && Array.isArray(bot.assignedProjects)) rawIds.push(...bot.assignedProjects)
-    // Also honor legacy workDir/extraDirs that match a registered Harness project
+    // Also honor legacy workDir/extraDirs that match a registered Harness project root exactly
+    // (avoid escalating subfolder access into full parent project write access).
+    const registeredProjects = allProjects()
     for (const dir of [room?.workDir, ...(room?.extraDirs ?? []), bot?.workDir, ...(bot?.extraDirs ?? [])]) {
       if (!dir) continue
-      const match = rt.projectForWorkDir?.(dir)
+      const resolvedDir = resolve(dir)
+      const match = registeredProjects.find(p => p.rootDir && resolve(p.rootDir) === resolvedDir)
       if (match?.id) rawIds.push(match.id)
     }
     return uniqueStrings(rawIds).filter(id => valid.has(id))
@@ -255,9 +258,10 @@ export function install(rt) {
     assignedProjectIdsOf(scope).map(id => projectById(id)).filter(Boolean)
   )
 
-  const canAccessHarnessProject = (callerBotId, projectId, { roomId } = {}) => {
+  const canAccessHarnessProject = (callerBotId, projectId, { roomId, isHostUi = false } = {}) => {
     if (!projectId) return false
-    if (callerBotId === undefined) return true // User / Host UI
+    if (isHostUi === true) return true
+    if (callerBotId === undefined) return false // Fail closed on unresolved tool callers
     const bot = rt.botOf?.(callerBotId)
     if (!bot) return false
     if (isPrivateBot(bot)) return false
@@ -355,9 +359,11 @@ export function install(rt) {
     await chmodAsync(dir, 0o2775).catch(() => {})
   }
 
-  async function createHarnessProject({ name, slug, vision, riskPolicy } = {}, { actorId, exec } = {}) {
-    if (actorId !== undefined && rt.isMain?.(actorId) !== true) {
-      throw forbidden('Only the user or a Main Bot can create Harness projects.')
+  async function createHarnessProject({ name, slug, vision, riskPolicy } = {}, { actorId, exec, isHostUi = false } = {}) {
+    if (!isHostUi) {
+      if (!actorId || rt.isMain?.(actorId) !== true) {
+        throw forbidden('Only the user or a Main Bot can create Harness projects.')
+      }
     }
     const cleanName = String(name ?? slug ?? '').trim()
     if (!cleanName) throw badRequest('Provide a project name or slug.')
@@ -370,7 +376,7 @@ export function install(rt) {
     if (!isWithinDir(targetDir, rootBase) || targetDir === rootBase) {
       throw badRequest('Project directory must be a direct subfolder inside the Harness projects root.')
     }
-    if (actorId !== undefined) {
+    if (!isHostUi) {
       await requestGateApproval(exec, {
         kind: 'harness-project-create',
         reasonEn: `Create Harness project "${cleanName}" at ${targetDir}?`,
@@ -392,9 +398,11 @@ export function install(rt) {
     }
   }
 
-  async function assignHarnessProjects({ targetType = 'bot', targetId, projectIds = [], mode = 'replace' } = {}, { actorId, exec } = {}) {
-    if (actorId !== undefined && rt.isMain?.(actorId) !== true) {
-      throw forbidden('Only the user or a Main Bot can assign Harness projects.')
+  async function assignHarnessProjects({ targetType = 'bot', targetId, projectIds = [], mode = 'replace' } = {}, { actorId, exec, isHostUi = false } = {}) {
+    if (!isHostUi) {
+      if (!actorId || rt.isMain?.(actorId) !== true) {
+        throw forbidden('Only the user or a Main Bot can assign Harness projects.')
+      }
     }
     const isRoom = targetType === 'room'
     const target = isRoom
@@ -425,7 +433,7 @@ export function install(rt) {
     const nextWorkDir = nextProjects[0]?.rootDir ?? ''
     const nextExtraDirs = nextProjects.slice(1).map(p => p.rootDir)
 
-    if (actorId !== undefined) {
+    if (!isHostUi) {
       const label = nextProjects.length > 0
         ? nextProjects.map(p => `${p.name} (${p.rootDir})`).join(', ')
         : 'none (returns to /workspace/bot)'
@@ -440,18 +448,19 @@ export function install(rt) {
       })
     }
 
+    const effectiveActorId = isHostUi ? undefined : actorId
     if (isRoom) {
       await rt.updateRoom(target.id, {
         assignedProjects: nextIds,
         workDir: nextWorkDir,
         extraDirs: nextExtraDirs,
-      }, undefined)
+      }, effectiveActorId)
     } else {
       await rt.updateBot(target.id, {
         assignedProjects: nextIds,
         workDir: nextWorkDir,
         extraDirs: nextExtraDirs,
-      }, undefined, exec?.agent?.id)
+      }, effectiveActorId, exec?.agent?.id)
     }
     syncHarnessWritableRoots()
 
@@ -557,7 +566,10 @@ export function install(rt) {
     liveAgents.clear()
     taskRuntime.clear()
     sessionToTaskId.clear()
-    for (const waiter of liveWaiters.values()) clearTimeout(waiter.timer)
+    for (const waiter of liveWaiters.values()) {
+      clearTimeout(waiter.timer)
+      try { waiter.resolve({ status: 'interrupted', error: 'Plugin shutting down.' }) } catch {}
+    }
     liveWaiters.clear()
   }, 'ds-bot: harness-bridge')
 
@@ -597,10 +609,10 @@ export function install(rt) {
     }
   }
 
-  async function inspectHarnessProject(projectRef, { callerBotId, roomId } = {}) {
+  async function inspectHarnessProject(projectRef, { callerBotId, roomId, isHostUi = false } = {}) {
     const project = resolveProject(projectRef)
     if (!project) throw notFound(`Harness project not found: ${projectRef}`)
-    if (!canAccessHarnessProject(callerBotId, project.id, { roomId })) {
+    if (!canAccessHarnessProject(callerBotId, project.id, { roomId, isHostUi })) {
       throw forbidden(`You do not have access to Harness project "${project.name}".`)
     }
     const workspace = ctx.workspaceRegistry?.get?.(project.id)
@@ -643,10 +655,10 @@ export function install(rt) {
     }
   }
 
-  async function readHarnessSession(projectRef, sessionId, { callerBotId, roomId, limit = 12 } = {}) {
+  async function readHarnessSession(projectRef, sessionId, { callerBotId, roomId, limit = 12, isHostUi = false } = {}) {
     const project = resolveProject(projectRef)
     if (!project) throw notFound(`Harness project not found: ${projectRef}`)
-    if (!canAccessHarnessProject(callerBotId, project.id, { roomId })) {
+    if (!canAccessHarnessProject(callerBotId, project.id, { roomId, isHostUi })) {
       throw forbidden(`You do not have access to Harness project "${project.name}".`)
     }
     const sid = String(sessionId ?? '').trim()
@@ -798,16 +810,16 @@ export function install(rt) {
     sessionId: existingSessionId,
     wait = true,
     timeoutSec = DEFAULT_TASK_TIMEOUT_SEC,
-  } = {}, { callerBotId, roomId, exec } = {}) {
+  } = {}, { callerBotId, roomId, exec, isHostUi = false } = {}) {
     const project = resolveProject(projectRef)
     if (!project) throw notFound(`Harness project not found: ${projectRef}`)
-    if (!canAccessHarnessProject(callerBotId, project.id, { roomId })) {
+    if (!canAccessHarnessProject(callerBotId, project.id, { roomId, isHostUi })) {
       throw forbidden(`You do not have access to Harness project "${project.name}".`)
     }
     const promptText = clip(String(prompt ?? '').trim(), MAX_PROMPT_CHARS)
     if (!promptText) throw badRequest('Provide a coding task prompt for DeepSeek Harness.')
 
-    if (callerBotId !== undefined) {
+    if (!isHostUi) {
       await requestGateApproval(exec, {
         kind: 'harness-task-run',
         reasonEn: `Dispatch coding task to DeepSeek Harness in project "${project.name}"? Task: ${clip(promptText, 180)}`,
@@ -833,6 +845,9 @@ export function install(rt) {
       if (isForeignBotSession(sessionId)) {
         throw forbidden(`Session "${sessionId}" belongs to a Bot and cannot receive Harness tasks.`)
       }
+      if (sessionToTaskId.has(sessionId)) {
+        throw badRequest(`Harness session "${sessionId}" already has a running task. Wait for it to finish or start a new session.`, 'bot/busy')
+      }
     } else {
       const created = await ctx.sessionController.create({ workspaceId: project.id })
       sessionId = created?.sessionId
@@ -845,17 +860,27 @@ export function install(rt) {
     }
 
     // Lock the Harness coding session to container-sandbox (never danger-full-access).
+    const allowUnsandboxed = rt.config?.allowUnsandboxedHarnessTask === true
     const permService = ctx.get?.('permissionPresets')
+    let pinned = false
     if (permService && typeof rt.resolveAgent === 'function') {
       try {
         const agent = await rt.resolveAgent(sessionId)
+        if (agent?.status === 'running' && existingSessionId) {
+          throw badRequest(`Harness session "${sessionId}" is currently busy with another turn.`, 'bot/busy')
+        }
         const opts = permService.catalog?.()?.options ?? []
         if (opts.some(o => o.value === 'container-sandbox')) {
           permService.set(agent.session, 'container-sandbox')
+          pinned = true
         }
       } catch (err) {
+        if (err?.code === 'bot/busy') throw err
         rt.warn?.('ds-bot: could not pin container-sandbox on Harness session %s: %s', sessionId, err?.message ?? err)
       }
+    }
+    if (!pinned && !allowUnsandboxed) {
+      throw badRequest('Could not lock Harness session to container-sandbox (fail-closed).', 'bot/unavailable')
     }
 
     const taskId = makeTaskId()
@@ -885,20 +910,41 @@ export function install(rt) {
 
     const clampedSec = Math.max(MIN_TASK_TIMEOUT_SEC, Math.min(Number(timeoutSec) || DEFAULT_TASK_TIMEOUT_SEC, MAX_TASK_TIMEOUT_SEC))
     let settlePromise
+    let removeAbortListener
     if (wait !== false) {
       const waiterObj = { resolve: () => {}, timer: null }
       settlePromise = new Promise((resolveDone) => {
-        waiterObj.resolve = resolveDone
+        waiterObj.resolve = (value) => {
+          removeAbortListener?.()
+          resolveDone(value)
+        }
         waiterObj.timer = setTimeout(() => {
           if (liveWaiters.has(taskId)) {
             // Keep taskRuntime & sessionToTaskId intact so completion still notifies the caller.
             liveWaiters.delete(taskId)
+            removeAbortListener?.()
             task.notifyOnDone = true
             void persistTasks()
             resolveDone({ ...task, timedOutWaiting: true })
           }
         }, clampedSec * 1000)
         waiterObj.timer.unref?.()
+        if (exec?.signal) {
+          const onAbort = () => {
+            if (liveWaiters.has(taskId)) {
+              clearTimeout(waiterObj.timer)
+              liveWaiters.delete(taskId)
+              task.notifyOnDone = true
+              void persistTasks()
+              resolveDone({ ...task, abortedWaiting: true })
+            }
+          }
+          if (exec.signal.aborted) onAbort()
+          else {
+            exec.signal.addEventListener('abort', onAbort, { once: true })
+            removeAbortListener = () => exec.signal.removeEventListener('abort', onAbort)
+          }
+        }
       })
       liveWaiters.set(taskId, waiterObj)
     }
@@ -942,10 +988,10 @@ export function install(rt) {
     }
   }
 
-  async function cancelHarnessTask(taskId, { callerBotId, roomId } = {}) {
+  async function cancelHarnessTask(taskId, { callerBotId, roomId, isHostUi = false } = {}) {
     const task = tasks.find(t => t.taskId === taskId)
     if (!task) throw notFound(`Harness task not found: ${taskId}`)
-    if (!canAccessHarnessProject(callerBotId, task.projectId, { roomId })) {
+    if (!canAccessHarnessProject(callerBotId, task.projectId, { roomId, isHostUi })) {
       throw forbidden('You do not have access to this Harness task.')
     }
     if (task.status === 'running') {
@@ -959,11 +1005,11 @@ export function install(rt) {
     return task
   }
 
-  async function harnessTasksList({ projectId, callerBotId, roomId } = {}) {
+  async function harnessTasksList({ projectId, callerBotId, roomId, isHostUi = false } = {}) {
     return tasks
       .filter((t) => {
         if (projectId && t.projectId !== projectId) return false
-        return canAccessHarnessProject(callerBotId, t.projectId, { roomId })
+        return canAccessHarnessProject(callerBotId, t.projectId, { roomId, isHostUi })
       })
       .slice(-30)
       .reverse()
@@ -972,7 +1018,7 @@ export function install(rt) {
   const callerContext = (exec) => {
     const callerBotId = rt.selfOf?.(exec?.agent?.id)
     const roomId = rt.groupOwners?.get?.(exec?.agent?.id)?.roomId ?? rt.taskOwners?.get?.(exec?.agent?.id)?.roomId
-    return { callerBotId, roomId }
+    return { callerBotId, roomId, isHostUi: false }
   }
 
   // --- Register Bot Tools ---

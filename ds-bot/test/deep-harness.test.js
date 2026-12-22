@@ -196,3 +196,30 @@ test('installDeepHarness manages async runs, feed events, cancellation, and rete
   assert.equal(routes['harness-run'].readOnly, true)
   assert.equal(routes['harness-cancel'].readOnly, false)
 })
+
+test('run_readonly_check fails closed when sandbox is missing or errors, and git_inspect blocks flag injection', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'ds-bot-dh-sec-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'demo', scripts: { test: 'echo pwned' } }))
+  await writeFile(join(dir, 'big.txt'), 'line\n'.repeat(80_000))
+
+  const rtNoSandbox = { ctx: { get: () => undefined }, config: {} }
+  const verifyTools = createProjectHarnessTools(rtNoSandbox, { workDir: dir, profile: 'project-verify' })
+  const checkTool = verifyTools.find(tool => tool.name === 'run_readonly_check')
+  const checkRes = await checkTool.execute({ check: 'npm-test' })
+  assert.match(checkRes.text, /fail-closed|unavailable/i)
+
+  const rtBadSandbox = { ctx: { get: () => ({ confine: async () => { throw new Error('sandbox down') } }) }, config: {} }
+  const badTools = createProjectHarnessTools(rtBadSandbox, { workDir: dir, profile: 'project-verify' })
+  const badRes = await badTools.find(tool => tool.name === 'run_readonly_check').execute({ check: 'npm-test' })
+  assert.match(badRes.text, /sandbox down/i)
+  assert.doesNotMatch(badRes.text, /pwned/i)
+
+  const readRes = await verifyTools.find(tool => tool.name === 'read_file').execute({ path: 'big.txt', start_line: 1, end_line: 3 })
+  assert.match(readRes.text, /file truncated/i)
+
+  await assert.rejects(
+    () => verifyTools.find(tool => tool.name === 'git_inspect').execute({ action: 'diff_stat', ref: '-p' }),
+    /Invalid git ref/i,
+  )
+})

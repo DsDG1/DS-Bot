@@ -23,6 +23,7 @@ import {
   createWriteQueue,
   parseJsonObject,
   readJson,
+  readTextPrefix,
   writeJsonAtomic,
 } from './local-store.js'
 import { assembleLlmStream } from './models.js'
@@ -168,8 +169,9 @@ async function assertNotSymlinkEscape(rootDir, absPath) {
 }
 
 function globToRegex(pattern) {
-  const raw = String(pattern ?? '').trim().replace(/\\/g, '/')
+  let raw = String(pattern ?? '').trim().replace(/\\/g, '/')
   if (!raw || raw.length > 200) return undefined
+  raw = raw.replace(/(?:\*\*\/)+/g, '**/').replace(/\*{3,}/g, '**')
   let out = '^'
   for (let i = 0; i < raw.length; i += 1) {
     const ch = raw[i]
@@ -328,13 +330,15 @@ async function grepProjectFiles(rootDir, query, { glob, maxMatches = MAX_GREP_MA
     '--line-number', '--no-heading', '--color', 'never',
     '--fixed-strings', '--smart-case',
     '--max-count', '5',
-    '--glob', '!.git', '--glob', '!node_modules', '--glob', '!dist', '--glob', '!build',
-    '--glob', '!.env', '--glob', '!.env.*', '--glob', '!*.pem', '--glob', '!*.key',
-    '--glob', '!secrets.json', '--glob', '!credentials.json',
   ]
   if (typeof glob === 'string' && glob.trim() !== '') {
     rgArgs.push('--glob', glob.trim())
   }
+  rgArgs.push(
+    '--glob', '!.git', '--glob', '!node_modules', '--glob', '!dist', '--glob', '!build',
+    '--glob', '!.env', '--glob', '!.env.*', '--glob', '!*.pem', '--glob', '!*.key',
+    '--glob', '!secrets.json', '--glob', '!credentials.json',
+  )
   rgArgs.push('--', needle, '.')
 
   try {
@@ -356,6 +360,7 @@ async function grepProjectFiles(rootDir, query, { glob, maxMatches = MAX_GREP_MA
       refs: lines.slice(0, 6).map(line => line.split(':').slice(0, 2).join(':')).filter(Boolean),
     }
   } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') throw err
     // rg exits with code 1 when there are zero matches.
     if (err?.code === 1 && !err?.killed) {
       return { text: `No matches for "${needle}"`, refs: [] }
@@ -366,10 +371,10 @@ async function grepProjectFiles(rootDir, query, { glob, maxMatches = MAX_GREP_MA
     const hits = []
     let scanned = 0
     const walk = async (dir, prefix, depth) => {
-      if (hits.length >= limit || scanned >= 400 || depth > 5) return
+      if (signal?.aborted || hits.length >= limit || scanned >= 400 || depth > 5) return
       const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
       for (const entry of entries) {
-        if (hits.length >= limit || scanned >= 400) break
+        if (signal?.aborted || hits.length >= limit || scanned >= 400) break
         const name = entry.name
         if (IGNORE_DIRS.has(name) || entry.isSymbolicLink()) continue
         const rel = prefix ? `${prefix}/${name}` : name
@@ -395,6 +400,7 @@ async function grepProjectFiles(rootDir, query, { glob, maxMatches = MAX_GREP_MA
       }
     }
     await walk(root, '', 1)
+    if (signal?.aborted) throw signal.reason ?? Object.assign(new Error('Aborted'), { name: 'AbortError' })
     return {
       text: hits.length > 0 ? hits.join('\n') : `No matches for "${needle}"`,
       refs: hits.slice(0, 6).map(line => line.split(':').slice(0, 2).join(':')).filter(Boolean),
@@ -413,11 +419,9 @@ async function readContainedFile(rootDir, relInput, { startLine = 1, endLine, bl
   }
   const info = await assertNotSymlinkEscape(rootDir, absPath)
   if (!info?.isFile()) throw badRequest(`Not a file: ${relPath}`)
-  if (info.size > MAX_FILE_BYTES * 4) {
-    // Still allow reading the head of large files safely, bounded to MAX_FILE_BYTES.
-  }
-  const raw = await readFile(absPath, 'utf8')
-  const bounded = raw.length > MAX_FILE_BYTES ? raw.slice(0, MAX_FILE_BYTES) : raw
+  const raw = await readTextPrefix(absPath, MAX_FILE_BYTES + 1)
+  const truncated = raw.length > MAX_FILE_BYTES
+  const bounded = truncated ? raw.slice(0, MAX_FILE_BYTES) : raw
   if (bounded.includes('\0')) throw badRequest(`Binary file skipped: ${relPath}`)
   const lines = bounded.replace(/\r\n/g, '\n').split('\n')
   const start = Math.max(1, Number.isInteger(Number(startLine)) ? Number(startLine) : 1)
@@ -427,7 +431,7 @@ async function readContainedFile(rootDir, relInput, { startLine = 1, endLine, bl
   for (let i = start; i <= end; i += 1) {
     numbered.push(`${i}: ${lines[i - 1]}`)
   }
-  const header = `[${relPath} lines ${start}-${Math.max(start, end)} of ${lines.length}${raw.length > MAX_FILE_BYTES ? ' (file truncated)' : ''}]`
+  const header = `[${relPath} lines ${start}-${Math.max(start, end)} of ${lines.length}${truncated ? ' (file truncated)' : ''}]`
   return {
     relPath,
     ref: `${relPath}:${start}-${Math.max(start, end)}`,
@@ -438,8 +442,20 @@ async function readContainedFile(rootDir, relInput, { startLine = 1, endLine, bl
 async function runGitInspect(rootDir, { action = 'log', ref, limit = 20, signal } = {}) {
   const root = resolve(rootDir)
   const maxItems = Math.max(1, Math.min(Number(limit) || 20, 50))
+  const safeGitConfig = [
+    '-c', 'core.fsmonitor=false',
+    '-c', 'core.hooksPath=/dev/null',
+    '-c', 'core.sshCommand=false',
+    '-c', 'credential.helper=',
+  ]
+  const safeRef = (raw) => {
+    if (typeof raw !== 'string') return undefined
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed.startsWith('-')) return undefined
+    return /^[A-Za-z0-9][A-Za-z0-9._/~^-]{0,79}$/.test(trimmed) ? trimmed : undefined
+  }
   const run = async (args) => {
-    const { stdout } = await execFile('git', args, {
+    const { stdout } = await execFile('git', [...safeGitConfig, ...args], {
       cwd: root,
       timeout: 8_000,
       maxBuffer: 256 * 1024,
@@ -455,17 +471,17 @@ async function runGitInspect(rootDir, { action = 'log', ref, limit = 20, signal 
     case 'log':
       return (await run(['log', `-n`, String(maxItems), '--oneline'])) || '(no commits)'
     case 'diff_stat': {
-      const targetRef = typeof ref === 'string' && ref.trim() !== '' && /^[A-Za-z0-9._/~^-]{1,80}$/.test(ref.trim())
-        ? ref.trim()
-        : undefined
-      const args = targetRef ? ['diff', '--stat', targetRef] : ['diff', '--stat']
+      const targetRef = safeRef(ref)
+      if (ref !== undefined && String(ref).trim() !== '' && !targetRef) {
+        throw badRequest(`Invalid git ref: ${ref}`)
+      }
+      const args = targetRef ? ['diff', '--stat', targetRef, '--'] : ['diff', '--stat']
       return (await run(args)) || '(no diff)'
     }
     case 'show_commit': {
-      const targetRef = typeof ref === 'string' && ref.trim() !== '' && /^[A-Za-z0-9._/~^-]{1,80}$/.test(ref.trim())
-        ? ref.trim()
-        : 'HEAD'
-      return (await run(['show', '--stat', '--summary', targetRef])) || '(empty commit)'
+      const targetRef = ref !== undefined && String(ref).trim() !== '' ? safeRef(ref) : 'HEAD'
+      if (!targetRef) throw badRequest(`Invalid git ref: ${ref}`)
+      return (await run(['show', '--stat', '--summary', targetRef, '--'])) || '(empty commit)'
     }
     case 'hotspots': {
       const raw = await run(['log', '-n', '40', '--name-only', '--pretty=format:'])
@@ -543,22 +559,21 @@ async function runReadonlyCheck(rt, { workDir, projectId, check = 'package-scrip
     }
     try {
       const sandbox = rt?.ctx?.get?.('sandbox')
+      const allowUnsandboxed = rt?.config?.allowUnsandboxedChecks === true
       let program = 'npm'
       let execArgs = args
       if (sandbox && typeof sandbox.confine === 'function') {
-        try {
-          const confined = await sandbox.confine(['npm', ...args], {
-            mode: 'workspace-write',
-            workspaceRoot: root,
-          }, signal)
-          if (Array.isArray(confined?.argv) && confined.argv.length > 0) {
-            program = confined.argv[0]
-            execArgs = confined.argv.slice(1)
-          }
-        } catch (confineErr) {
-          if (confineErr?.name === 'AbortError') throw confineErr
-          // Fall back only if sandbox explicitly reports unavailable in test/host mode
+        const confined = await sandbox.confine(['npm', ...args], {
+          mode: 'workspace-write',
+          workspaceRoot: root,
+        }, signal)
+        if (!Array.isArray(confined?.argv) || confined.argv.length === 0) {
+          throw new Error('Sandbox confinement returned empty command.')
         }
+        program = confined.argv[0]
+        execArgs = confined.argv.slice(1)
+      } else if (!allowUnsandboxed) {
+        return `Refused npm ${args.join(' ')}: container sandbox is unavailable (fail-closed).`
       }
       const { stdout, stderr } = await execFile(program, execArgs, {
         cwd: root,
@@ -571,6 +586,7 @@ async function runReadonlyCheck(rt, { workDir, projectId, check = 'package-scrip
       const output = [stdout, stderr].filter(Boolean).join('\n').trim()
       return clip(`Exit 0 (npm ${args.join(' ')})\n${output}`, 6_000)
     } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) throw err
       const code = err?.code ?? 'error'
       const output = [err?.stdout, err?.stderr, err?.message].filter(Boolean).join('\n').trim()
       return clip(`Exit ${code} (npm ${args.join(' ')})\n${output}`, 6_000)
@@ -584,12 +600,21 @@ async function inspectPublicEntrypoints(rootDir) {
   const root = resolve(rootDir)
   const sections = []
   for (const readmeName of ['README.md', 'README.zh.md']) {
-    const raw = await readFile(join(root, readmeName), 'utf8').catch(() => '')
+    const abs = join(root, readmeName)
+    const info = await assertNotSymlinkEscape(root, abs).catch(() => undefined)
+    if (!info?.isFile()) continue
+    const raw = await readTextPrefix(abs, 64 * 1024).catch(() => '')
     if (!raw.trim()) continue
     const headings = raw.split('\n').filter(line => /^#{1,3}\s+/.test(line)).slice(0, 20)
     if (headings.length > 0) sections.push(`## ${readmeName} headings\n${headings.join('\n')}`)
   }
-  const pkg = await readJson(join(root, 'package.json'), null)
+  const pkgPath = join(root, 'package.json')
+  const pkgInfo = await assertNotSymlinkEscape(root, pkgPath).catch(() => undefined)
+  const pkgRaw = pkgInfo?.isFile() ? await readTextPrefix(pkgPath, 64 * 1024).catch(() => '') : ''
+  let pkg = null
+  if (pkgRaw) {
+    try { pkg = JSON.parse(pkgRaw) } catch { pkg = null }
+  }
   if (pkg) {
     sections.push(`## package.json\n${JSON.stringify({
       name: pkg.name ?? null,
@@ -1241,7 +1266,48 @@ export function install(rt) {
     await writeJsonAtomic(indexPath, rootDir, { runs: next, updatedAt: Date.now() })
   })
 
+  let reconciledRunning = false
+  const reconcileStaleRuns = async () => {
+    if (reconciledRunning || rt.readOnly?.() !== undefined) return
+    reconciledRunning = true
+    try {
+      await serialized(async () => {
+        const runs = await readIndex()
+        let changed = false
+        const now = Date.now()
+        const next = []
+        for (const item of runs) {
+          if (item && item.status === 'running' && !activeRuns.has(item.id)) {
+            changed = true
+            const updated = { ...item, status: 'interrupted', currentAction: '', finishedAt: now, updatedAt: now }
+            next.push(updated)
+            if (RUN_ID_RE.test(String(item.id ?? ''))) {
+              const saved = await readJson(runPathOf(item.id), null)
+              if (saved && saved.status === 'running') {
+                await writeJsonAtomic(runPathOf(item.id), rootDir, {
+                  ...saved,
+                  status: 'interrupted',
+                  currentAction: '',
+                  finishedAt: now,
+                  updatedAt: now,
+                }).catch(() => {})
+              }
+            }
+          } else {
+            next.push(item)
+          }
+        }
+        if (changed) {
+          await writeJsonAtomic(indexPath, rootDir, { runs: next, updatedAt: now })
+        }
+      })
+    } catch {
+      reconciledRunning = false
+    }
+  }
+
   async function harnessListRuns({ kind, projectId, limit = 30 } = {}) {
+    await reconcileStaleRuns()
     const runs = await readIndex()
     const filtered = runs
       .filter(item => item && (!kind || item.kind === kind) && (!projectId || item.projectId === projectId))
@@ -1257,6 +1323,7 @@ export function install(rt) {
     const safe = assertRunId(runId)
     const active = activeRuns.get(safe)
     if (active) return { run: structuredClone(active.record) }
+    await reconcileStaleRuns()
     const saved = await readJson(runPathOf(safe), null)
     if (!saved || !saved.id) throw notFound('Harness run not found')
     return { run: saved }
@@ -1276,6 +1343,13 @@ export function install(rt) {
     }
     const saved = await readJson(runPathOf(safe), null)
     if (!saved || !saved.id) throw notFound('Harness run not found')
+    if (saved.status === 'running' && rt.readOnly?.() === undefined) {
+      const now = Date.now()
+      const cancelled = { ...saved, status: 'cancelled', currentAction: '', finishedAt: now, updatedAt: now }
+      await persistRun(cancelled).catch(() => {})
+      emitFeed(cancelled, { force: true })
+      return { ok: true, status: 'cancelled', run: cancelled }
+    }
     return { ok: true, status: saved.status, run: saved }
   }
 
@@ -1326,14 +1400,13 @@ export function install(rt) {
     }
 
     const promise = (async () => {
+      let finalStatus = 'completed'
       try {
         const result = await execute(runCtx)
         if (controller.signal.aborted || record.status === 'cancelled') {
-          record.status = 'cancelled'
-          record.currentAction = ''
+          finalStatus = 'cancelled'
         } else {
-          record.status = 'completed'
-          record.currentAction = ''
+          finalStatus = 'completed'
           record.result = result ?? null
           if (typeof result?.summary === 'string') record.resultSummary = clip(result.summary, 240)
           else if (typeof result?.finding?.title === 'string') record.resultSummary = clip(result.finding.title, 240)
@@ -1341,16 +1414,19 @@ export function install(rt) {
         }
       } catch (err) {
         if (controller.signal.aborted || record.status === 'cancelled') {
-          record.status = 'cancelled'
+          finalStatus = 'cancelled'
         } else {
-          record.status = 'failed'
+          finalStatus = 'failed'
           record.error = clip(err?.message ?? String(err), 400)
         }
-        record.currentAction = ''
       } finally {
-        record.finishedAt = Date.now()
-        record.updatedAt = record.finishedAt
-        await persistRun(record).catch(() => {})
+        const finishedAt = Date.now()
+        record.finishedAt = finishedAt
+        record.updatedAt = finishedAt
+        record.currentAction = ''
+        const finalRecord = { ...record, status: finalStatus }
+        await persistRun(finalRecord).catch(() => {})
+        record.status = finalStatus
         activeRuns.delete(runId)
         emitFeed(record, { force: true })
       }

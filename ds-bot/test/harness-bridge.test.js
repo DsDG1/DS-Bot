@@ -263,15 +263,15 @@ test('requireProjectAssignApproval defaults to true and gates Main Bot project c
 test('multi-project assignment registers writable roots, enforces L2/L3 real DSH contracts, and notifies async completion', async () => {
   const h = await createBridgeHarness({ requireApproval: false })
   try {
-    const p1 = await h.rt.createHarnessProject({ name: 'App One', slug: 'app-one' })
-    const p2 = await h.rt.createHarnessProject({ name: 'App Two', slug: 'app-two' })
+    const p1 = await h.rt.createHarnessProject({ name: 'App One', slug: 'app-one' }, { isHostUi: true })
+    const p2 = await h.rt.createHarnessProject({ name: 'App Two', slug: 'app-two' }, { isHostUi: true })
 
     // Simulate live worker agent started in p1
     const workerAgent = { id: 'bot-worker', session: { id: 'bot-worker', header: { cwd: p1.project.rootDir } } }
     h.ctx.emit('agent/created', { agent: workerAgent })
 
     await assert.rejects(
-      () => h.rt.assignHarnessProjects({ targetType: 'bot', targetId: 'bot-priv', projectIds: [p1.project.id] }),
+      () => h.rt.assignHarnessProjects({ targetType: 'bot', targetId: 'bot-priv', projectIds: [p1.project.id] }, { isHostUi: true }),
       /Private Bot/i,
     )
 
@@ -281,7 +281,7 @@ test('multi-project assignment registers writable roots, enforces L2/L3 real DSH
       targetId: 'bot-worker',
       projectIds: [p1.project.id, p2.project.id],
       mode: 'replace',
-    })
+    }, { isHostUi: true })
     assert.equal(assigned.assignedProjects.length, 2)
     assert.equal(h.state.bots['bot-worker'].workDir, p1.project.rootDir)
     assert.deepEqual(h.state.bots['bot-worker'].extraDirs, [p2.project.rootDir])
@@ -410,4 +410,26 @@ test('approvals requestActionApproval uses directLocal even when effectivePolicy
   await rt.answerApproval(list[0].id, 'allow')
   const outcome = await reqPromise
   assert.equal(outcome, 'allowed-once')
+})
+
+test('harness-bridge fails closed for unresolved callers and missing container-sandbox preset', async () => {
+  const h = await createBridgeHarness({ requireApproval: false })
+  try {
+    const p1 = await h.rt.createHarnessProject({ name: 'Guarded', slug: 'guarded' }, { isHostUi: true })
+    // Unresolved caller without isHostUi must be rejected on every privileged method
+    assert.equal(h.rt.canAccessHarnessProject(undefined, p1.project.id), false)
+    await assert.rejects(() => h.rt.createHarnessProject({ name: 'Evil', slug: 'evil' }), /Main Bot/i)
+    await assert.rejects(() => h.rt.assignHarnessProjects({ targetType: 'bot', targetId: 'bot-worker', projectIds: [p1.project.id] }), /Main Bot/i)
+    await assert.rejects(() => h.rt.inspectHarnessProject(p1.project.id, {}), /do not have access/i)
+    await assert.rejects(() => h.rt.runHarnessTask({ project: p1.project.id, prompt: 'hack' }, {}), /do not have access/i)
+
+    // Missing container-sandbox preset must fail closed
+    h.ctx.get = () => undefined
+    await assert.rejects(
+      () => h.rt.runHarnessTask({ project: p1.project.id, prompt: 'run unsandboxed' }, { isHostUi: true }),
+      /container-sandbox/i,
+    )
+  } finally {
+    await h.cleanup()
+  }
 })

@@ -11,6 +11,8 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 
 const HEAP_LIMIT_BYTES = 128 * 1024 * 1024
 const STACK_LIMIT_BYTES = 1024 * 1024
+const MAX_ACTIVE_TIMERS = 256
+const MAX_WAITING_CALLS = 256
 const MEM_CHECK_INTERVAL_MS = 10
 const MEM_USED_RE = /^memory used\s+\d+\s+(\d+)/m
 
@@ -37,12 +39,18 @@ const PRELUDE = `'use strict';
   // Lock stack hooks so user scripts cannot install custom stack formatters.
   Object.defineProperty(ErrorOf, 'prepareStackTrace', { value: undefined, writable: false, configurable: false })
   Object.defineProperty(ErrorOf, 'stackTraceLimit', { value: 0, writable: false, configurable: false })
+  const getOwnDesc = Object.getOwnPropertyDescriptor
+  const SyntaxErrorOf = SyntaxError
   const describe = error => {
     try {
-      if (error !== null && typeof error === 'object' && 'message' in error) {
-        const msg = toText(error.message)
-        if (error.name === 'SyntaxError' && StringSlice.call(msg, 0, 11) !== 'SyntaxError') return msg ? 'SyntaxError: ' + msg : 'SyntaxError'
-        return msg
+      if (error !== null && typeof error === 'object') {
+        const msgDesc = getOwnDesc(error, 'message')
+        const msg = msgDesc && 'value' in msgDesc ? toText(msgDesc.value) : ''
+        const nameDesc = getOwnDesc(error, 'name')
+        const errName = nameDesc && 'value' in nameDesc ? nameDesc.value : (error instanceof SyntaxErrorOf ? 'SyntaxError' : undefined)
+        if (errName === 'SyntaxError' && StringSlice.call(msg, 0, 11) !== 'SyntaxError') return msg ? 'SyntaxError: ' + msg : 'SyntaxError'
+        if (msg) return msg
+        return 'Script failed.'
       }
       return toText(error)
     } catch { return 'Script failed.' }
@@ -204,10 +212,14 @@ function readStringOrNull(handle) {
 function readGuestError(errHandle) {
   if (oomTriggered) return 'out of memory'
   if (!ctx || !qjsRuntime || !errHandle) return 'Script failed.'
-  try { qjsRuntime.removeInterruptHandler() } catch {}
-  try { qjsRuntime.setMemoryLimit(-1) } catch {}
+  const diagDeadline = Date.now() + 50
+  try { qjsRuntime.setInterruptHandler(() => Date.now() >= diagDeadline) } catch {}
+  try { qjsRuntime.setMemoryLimit(HEAP_LIMIT_BYTES + 2 * 1024 * 1024) } catch {}
   try {
-    if (ctx.typeof(errHandle) === 'object' && ctx.dump(errHandle) !== null) {
+    const t = ctx.typeof(errHandle)
+    if (t === 'string') return ctx.getString(errHandle)
+    if (t === 'number' || t === 'boolean') return String(ctx.dump(errHandle) ?? 'Script failed.')
+    if (t === 'object' && ctx.dump(errHandle) !== null) {
       const msgH = ctx.getProp(errHandle, 'message')
       try {
         if (ctx.typeof(msgH) === 'string') {
@@ -218,10 +230,12 @@ function readGuestError(errHandle) {
         msgH.dispose()
       }
     }
-    const dumped = ctx.dump(errHandle)
-    return dumped != null ? String(dumped) : 'Script failed.'
+    return 'Script failed.'
   } catch {
     return 'Script failed.'
+  } finally {
+    try { qjsRuntime.removeInterruptHandler() } catch {}
+    try { qjsRuntime.setMemoryLimit(HEAP_LIMIT_BYTES) } catch {}
   }
 }
 
@@ -257,6 +271,12 @@ function invokeGuestCallback(fnHandle, value) {
       argH = ctx.null
     } else {
       argH = ctx.newString(String(value))
+      if (!argH || ctx.typeof(argH) !== 'string') {
+        oomTriggered = true
+        sendDone(null, 'out of memory')
+        disposeRuntime()
+        return
+      }
       ownsArg = true
     }
     const res = ctx.callFunction(fnHandle, ctx.undefined, argH)
@@ -273,9 +293,11 @@ function invokeGuestCallback(fnHandle, value) {
     } else if (res.value?.alive) {
       res.value.dispose()
     }
-  } catch {
-    if (oomTriggered && !ended) {
-      sendDone(null, 'out of memory')
+  } catch (err) {
+    if (!ended) {
+      const msg = oomTriggered || /out of memory|alloc/i.test(String(err?.message ?? '')) ? 'out of memory' : 'Script failed.'
+      if (msg === 'out of memory') oomTriggered = true
+      sendDone(null, msg)
       disposeRuntime()
     }
   } finally {
@@ -328,6 +350,19 @@ const start = async ({ body, names, wait }) => {
         }
         return ctx.undefined
       }
+      if (waiting.size >= MAX_WAITING_CALLS) {
+        if (rejectH && ctx.typeof(rejectH) === 'function') {
+          const errH = ctx.newString(`Too many pending helper calls (max ${MAX_WAITING_CALLS}).`)
+          try {
+            const res = ctx.callFunction(rejectH, ctx.undefined, errH)
+            if (res.error) res.error.dispose()
+            else res.value.dispose()
+          } finally {
+            errH.dispose()
+          }
+        }
+        return ctx.undefined
+      }
       const name = ctx.getString(nameH)
       const args = ctx.getString(argsH)
       const id = ++lastCall
@@ -362,6 +397,9 @@ const start = async ({ body, names, wait }) => {
           ms = Number(parsed?.[0])
           if (Number.isInteger(parsed?.[1])) timerId = parsed[1]
         } catch {}
+      }
+      if ((timerId === undefined || !activeTimers.has(timerId)) && activeTimers.size >= MAX_ACTIVE_TIMERS) {
+        throw new Error(`Too many active timers (max ${MAX_ACTIVE_TIMERS}).`)
       }
       const delay = Number.isFinite(ms) ? Math.min(Math.max(ms, 0), waitLimit) : 0
       const dupCb = cbH.dup()

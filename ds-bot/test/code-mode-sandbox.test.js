@@ -809,5 +809,15 @@ describe('code-mode sandbox host and worker', () => {
     assert.equal(electronHost.SECRET_KEY, undefined)
     assert.equal(electronHost.ELECTRON_RUN_AS_NODE, '1')
   })
+
+  it('bounds malicious infinite error getters during diagnostic extraction', async () => {
+    const started = Date.now()
+    const res = await pool.run({
+      code: `throw { get message() { while (true) {} } }`,
+      limits: { cpuMs: 200 },
+    }).result
+    assert.equal(res.status, 'failed')
+    assert.ok(Date.now() - started < 5_000, 'malicious error getter must not hang worker')
+  })
 })
 
