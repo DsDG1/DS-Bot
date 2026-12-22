@@ -94,6 +94,7 @@ import { ErrorToast, FEEDBACK_CSS } from './feedback.js'
 import { PRIVACY_CSS } from './privacy-page.js'
 import { ABOUT_CSS } from './about.js'
 import { INBOX_CSS } from './inbox.js'
+import { ENVISAGER_CSS } from './envisager.js'
 import { MEMBER_CSS } from './member-status.js'
 import { APPROVAL_CARD_CSS } from './approval-card.js'
 import { TASK_CSS } from './task-board.js'
@@ -727,8 +728,8 @@ export function apply(ctx) {
       },
       isAgentSession: id => isAgentSessionId(id),
       openTeamSession: ({ id, target, fromInbox, message }) => {
-        ui.set(state => (state.newChat || state.exchange || state.menu || state.palette || state.groupSearch || state.groupActivity || state.inbox || state.inboxTarget
-          ? { ...state, newChat: null, exchange: null, menu: null, palette: null, groupSearch: null, groupActivity: null, inbox: false, inboxTarget: fromInbox ? target : null }
+        ui.set(state => (state.newChat || state.exchange || state.menu || state.palette || state.groupSearch || state.groupActivity || state.inbox || state.inboxTarget || state.envisager
+          ? { ...state, newChat: null, exchange: null, menu: null, palette: null, groupSearch: null, groupActivity: null, inbox: false, inboxTarget: fromInbox ? target : null, envisager: false }
           : state))
         setPlain(false)
         show(target)
@@ -757,7 +758,7 @@ export function apply(ctx) {
         cancelMessageJump = null
         clearEarlierJump()
         const fromInbox = ui.getSnapshot().inbox === true
-        ui.set(state => ({ ...state, newChat: null, exchange: null, menu: null, palette: null, groupSearch: null, groupActivity: null, inbox: false, inboxTarget: fromInbox ? sessionId : null, details: null, view: 'details', renaming: false, tab: null, task: null, taskDeck: null }))
+        ui.set(state => ({ ...state, newChat: null, exchange: null, menu: null, palette: null, groupSearch: null, groupActivity: null, inbox: false, inboxTarget: fromInbox ? sessionId : null, envisager: false, details: null, view: 'details', renaming: false, tab: null, task: null, taskDeck: null }))
         setPlain(true)
         show(sessionId)
       },
@@ -770,7 +771,7 @@ export function apply(ctx) {
           return
         }
         if (mode === 'agent') {
-          ui.set(state => ({ ...state, details: null, view: 'details', task: null, taskDeck: null, settings: null, palette: null, groupSearch: null, groupActivity: null, newChat: null, inbox: false, menu: null, voice: null, exchange: null, memory: null, toast: null, goalOpen: null, goalCompose: null, approvalOpen: null }))
+          ui.set(state => ({ ...state, details: null, view: 'details', task: null, taskDeck: null, settings: null, palette: null, groupSearch: null, groupActivity: null, newChat: null, inbox: false, envisager: false, menu: null, voice: null, exchange: null, memory: null, toast: null, goalOpen: null, goalCompose: null, approvalOpen: null }))
         }
         writeMode(mode)
         surface.set(state => ({ ...state, mode }))
@@ -1032,8 +1033,8 @@ export function apply(ctx) {
     roster,
     shownSession: shownSessionId,
     chatCovered: () => {
-      const { settings, inbox, newChat } = ui.getSnapshot()
-      return Boolean(settings || inbox || newChat || ctx.layout.panelInfo?.getSnapshot().activePanelId)
+      const { settings, inbox, envisager, newChat } = ui.getSnapshot()
+      return Boolean(settings || inbox || envisager || newChat || ctx.layout.panelInfo?.getSnapshot().activePanelId)
     },
     openSession: (id) => {
       actions.closeSettings()
@@ -1228,6 +1229,7 @@ export function apply(ctx) {
     [DSH_SHELL_CSS, 'dsh-shell'],
     [SIDEBAR_CSS, 'sidebar'],
     [INBOX_CSS, 'inbox'],
+    [ENVISAGER_CSS, 'envisager'],
     [SECRET_CSS + SESSION_RECOVERY_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS + PROVIDERS_CSS, 'secrets'],
     [LEARNING_CSS, 'learning'],
     [AGENT_PRESET_CSS, 'agent-presets'],

@@ -28,6 +28,7 @@ import { INBOX_SECTIONS, inboxSummary, inboxTag } from './inbox-text.js'
 import { InboxEntry, InboxIcon, inboxItems, isInboxOnlySecret, secretRequestOf, waitLineOf, waitsOf } from './inbox-summary.js'
 
 export { InboxEntry, InboxIcon, inboxItems, waitLineOf, waitsOf }
+export { EnvisagerPane, ENVISAGER_CSS } from './envisager.js'
 
 const NONE = []
 const useNothing = () => undefined

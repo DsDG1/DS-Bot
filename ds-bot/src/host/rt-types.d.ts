@@ -558,6 +558,32 @@ export interface HostRuntime {
   ensureRoomLog: any
   /** @owner src/host/roster.js */
   ensureWorkspace: any
+  /** @owner src/host/envisager.js */
+  envisagerDeleteTree: any
+  /** @owner src/host/envisager.js */
+  envisagerDispatch: any
+  /** @owner src/host/envisager.js */
+  envisagerExclude: any
+  /** @owner src/host/envisager.js */
+  envisagerGetTree: any
+  /** @owner src/host/envisager.js */
+  envisagerGrow: any
+  /** @owner src/host/envisager.js */
+  envisagerReroll: any
+  /** @owner src/host/envisager.js */
+  envisagerSetConfig: any
+  /** @owner src/host/envisager.js */
+  envisagerStart: any
+  /** @owner src/host/envisager.js */
+  envisagerState: any
+  /** @owner src/host/envisager.js */
+  envisagerSynthesize: any
+  /** @owner src/host/envisager.js */
+  envisagerToggleSave: any
+  /** @owner src/host/envisager.js */
+  envisagerUnexclude: any
+  /** @owner src/host/envisager.js */
+  envisagerUpdateSynthesis: any
   /** @owner src/host/chat-index.js */
   eventsBackwards: any
   /** @owner src/host/session-pool.js */

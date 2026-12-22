@@ -84,6 +84,24 @@ docker compose up -d
 - `d10d9ab Add persistent Bot retention and recycle bin`：持久 Bot 与回收站（含桌面端 Settings 接线）。
 - 本次补记：`docker/data/cordis.patch.yml` 的中转模型改为 `[text, image]` 原生多模态配置。
 
+### 4. Envisager（许愿树）v1
+
+- 独立选配的需求探索模块：侧边栏 `EnvisagerEntry`（`InboxEntry` 旁）进入全主区 `EnvisagerPane`，不强制在对话前许愿，也不会在普通聊天中主动插入许愿推荐卡片。
+- 独立模型配置：顶栏提供独立模型选择器，持久化于 `<home>/envisager/config.json`（与主 Bot 模型解耦，自动跳过本地 Agent CLI 路由）。
+- 数据存储：完全独立于 `state.json`，保存在 `<home>/envisager/`（`config.json`、`index.json`、`exclusions.json`、`trees/<treeId>.json`），随 Docker `/data` 卷持久化。
+- 核心模块：
+  - `ds-bot/src/host/envisager-context.js`（只读项目上下文采集，严格屏蔽隐私 Bot）
+  - `ds-bot/src/host/envisager-prompt.js`（5 模式提示词、JSON 解析校验与派发格式器）
+  - `ds-bot/src/host/envisager.js`（DAG 许愿树存储、独立 `rt.assembleLlm` 调用、负面记忆管理、落地派发）
+  - `ds-bot/src/client/envisager-entry.js`（侧边栏轻量入口）
+  - `ds-bot/src/client/envisager.js`（Web 端许愿工作台、愿望库与排除规则页）
+- 落地出口：
+  - `goal`（立即实现）：自动创建临时项目群（主 PA 任管理员；若团队仅剩 1 名非隐私 Bot 则自动招募一名可回收的临时执行 Bot），挂载工作目录，调用 `rt.goalDraft` 写入不超过 1950 字符的愿望规格与全部明确排除约束。
+  - `prototype`（先做原型）：调用 `rt.sendUser` 向目标 Bot（或主 PA）派发独立 HTML 原型指令并用 `open_canvas` 预览。
+- 路由：通过 `registerChannelRoutes('envisager', envisagerRoutes(rt))` 注册 13 个 `envisager-*` 端点，同步分类于 `ds-bot/src/shared/remote-endpoints.js` 与 `ds-bot/src/shared/browser-endpoints.js`。
+- 桌面端同步：`ds-bot/src/client/inbox.js` 复用既有跨包白名单重导出 `EnvisagerPane` / `ENVISAGER_CSS`，`app/ui/src/overlays-lazy.js` 以 `lazyOverlay` 按需加载并动态安装 `ENVISAGER_CSS`（未扩充 `cross-package-boundary` 白名单）。
+- 测试：`ds-bot/test/envisager.test.js`。
+
 ## 登录实现方式与上游风险
 
 该功能通过包装 DSH 的 `ctx.connection` 服务方法实现，没有修改 `/usr/local/lib/node_modules` 下的 DSH 文件：
@@ -127,6 +145,8 @@ docker compose up -d
    - `ds-bot/src/host/entry.js`：`inject` 中是否仍有 `connection`
    - `ds-bot/src/host/account-auth.js`、`ds-bot/test/account-auth.test.js`
    - `ds-bot/src/host/bot-retention.js`、`recycle-policy.js`，以及 `store.js`、`roster.js`、`channel.js` 中的保留策略接线
+   - `ds-bot/src/host/envisager.js`、`envisager-context.js`、`envisager-prompt.js`、`ds-bot/test/envisager.test.js`，以及 `ds-bot/index.js`、`channel.js`、`remote-endpoints.js`、`browser-endpoints.js` 中的 Envisager 接线
+   - `ds-bot/src/client/envisager.js`、`envisager-entry.js`，以及 `team-core/store.js`、`team-core/actions.js`、`sidebar.js`、`overlays.js`、`client/index.js`、`app/ui/src/overlays-lazy.js` 和六种语言文案中的 Envisager 接线
    - `ds-bot/src/client/kept-private.js` 中的 `RecycleBinSection`、Settings/Bot Settings 接线和六种语言文案
    - `app/ui/src/settings-pages-lazy.js`：`RecycleBinSection` 的 lazy export
    - `docker/.env.example`：账号和保留期环境变量注释

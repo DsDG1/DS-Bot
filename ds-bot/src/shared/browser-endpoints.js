@@ -28,6 +28,11 @@ export const BROWSER_ALLOWED = new Set([
   'folders', 'folder-list', 'folder-mkdir', 'team-workspace',
   'schedules', 'schedule-create', 'schedule-delete', 'schedule-pause',
   'memory-view', 'memory-ask', 'memory-add', 'memory-edit', 'memory-forget',
+  // Envisager wish tree
+  'envisager-state', 'envisager-tree', 'envisager-config', 'envisager-start',
+  'envisager-grow', 'envisager-reroll', 'envisager-exclude', 'envisager-unexclude',
+  'envisager-save', 'envisager-synthesize', 'envisager-update-synthesis',
+  'envisager-dispatch', 'envisager-delete',
   // Bot browser handoff controls
   'browser-frame', 'browser-takeover', 'browser-give-back', 'browser-stop',
 ])
