@@ -112,6 +112,20 @@ docker compose up -d
 - 前端瘦身：`sidebar.js` 将非主、非持久的临时工收进默认折叠的「临时工」抽屉，将已归档群收进默认折叠的「已归档群聊」抽屉；`context-menu.js` 群聊右键新增「结项并归档」「归档群聊」「取消归档」。
 - 测试：`ds-bot/test/ephemeral-lifecycle.test.js`。
 
+### 6. 项目上下文 + Living Wiki + 统一负面记忆
+
+- **零仓库污染**：所有项目注册表与 Wiki Markdown 文件集中保存在 `<home>/projects/` 与 `<home>/wiki/`（随 Docker `/data` 持久化），绝不在任何用户代码仓库内创建文件。
+- 核心模块：
+  - `ds-bot/src/host/projects.js`（项目 CRUD、`projectForWorkDir` 最长前缀匹配、`projectForSession` 严格排除隐私 Bot）
+  - `ds-bot/src/host/wiki.js`（`personal.md`、项目四维文档 `vision`/`architecture`/`decisions`/`known-issues`、统一 `negative.json` 自动幂等迁移旧 `<home>/envisager/exclusions.json`、`proposals.json` 待审提案、`journal.jsonl` 历史与一键回滚，以及同步按会话冻结的 `wikiPromptBlock`）
+  - `ds-bot/src/client/wiki-entry.js` & `ds-bot/src/client/wiki.js`（侧栏独立入口与「项目 / 知识库 / 排除项 / 待审提案」四页工作台）
+- 三端联动：
+  - `prompt.js` 在非隐私 Bot 的 `identityFor` 末尾注入按会话冻结的 `<living_wiki>` 块（≤ 3,500 chars，保持前缀缓存稳定）；
+  - `envisager` 增加 `project:<id>` 上下文选项，读写统一负面记忆并自动读取项目 Wiki；
+  - `ephemeral-lifecycle.js` 结项提炼时把经验追加写入项目 `architecture.md`、把关键决策提交 `decisions.md` 待审提案、把失败尝试写入统一负面记忆。
+- 路由：`registerChannelRoutes('projects', ...)` 与 `registerChannelRoutes('wiki', ...)` 共 14 个端点，同步加入 `remote-endpoints.js` 与 `browser-endpoints.js`；桌面端经 `inbox.js` 重导出并由 `overlays-lazy.js` 按需懒加载（未扩充跨包白名单）。
+- 测试：`ds-bot/test/wiki-projects.test.js`。
+
 ## 登录实现方式与上游风险
 
 该功能通过包装 DSH 的 `ctx.connection` 服务方法实现，没有修改 `/usr/local/lib/node_modules` 下的 DSH 文件：
@@ -158,6 +172,7 @@ docker compose up -d
    - `ds-bot/src/host/envisager.js`、`envisager-context.js`、`envisager-prompt.js`、`ds-bot/test/envisager.test.js`，以及 `ds-bot/index.js`、`channel.js`、`remote-endpoints.js`、`browser-endpoints.js` 中的 Envisager 接线
    - `ds-bot/src/client/envisager.js`、`envisager-entry.js`，以及 `team-core/store.js`、`team-core/actions.js`、`sidebar.js`、`overlays.js`、`client/index.js`、`app/ui/src/overlays-lazy.js` 和六种语言文案中的 Envisager 接线
    - `ds-bot/src/host/ephemeral-worktree.js`、`ephemeral-lifecycle.js`、`ds-bot/test/ephemeral-lifecycle.test.js`，以及 `roster.js`、`tools.js`、`goals.js`、`sidebar.js`、`context-menu.js` 中的临时工闭环接线
+   - `ds-bot/src/host/projects.js`、`wiki.js`、`ds-bot/test/wiki-projects.test.js`、`ds-bot/src/client/wiki.js`、`wiki-entry.js`，以及 `prompt.js`、`envisager*.js`、`ephemeral-lifecycle.js`、`overlays*.js` 中的项目与 Living Wiki 接线
    - `ds-bot/src/client/kept-private.js` 中的 `RecycleBinSection`、Settings/Bot Settings 接线和六种语言文案
    - `app/ui/src/settings-pages-lazy.js`：`RecycleBinSection` 的 lazy export
    - `docker/.env.example`：账号和保留期环境变量注释

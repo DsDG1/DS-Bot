@@ -35,6 +35,11 @@ export const BROWSER_ALLOWED = new Set([
   'envisager-dispatch', 'envisager-delete',
   // Ephemeral lifecycle and room archiving
   'ephemeral-wrap-up', 'ephemeral-archive-room', 'ephemeral-reports',
+  // Projects & Living Wiki
+  'projects-list', 'projects-create', 'projects-update', 'projects-delete',
+  'wiki-state', 'wiki-read', 'wiki-search', 'wiki-journal', 'wiki-write',
+  'wiki-revert', 'wiki-negative-add', 'wiki-negative-remove',
+  'wiki-proposal-answer', 'wiki-clear-cache',
   // Bot browser handoff controls
   'browser-frame', 'browser-takeover', 'browser-give-back', 'browser-stop',
 ])

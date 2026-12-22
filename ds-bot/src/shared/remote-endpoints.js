@@ -42,6 +42,7 @@ export const TEAM_ENDPOINTS = new Set([
   'memory-tidy-undo', 'memory-view', 'models', 'new-part',
   'notices', 'presets', 'private-release', 'provider-add',
   'pin-order', 'provider-detail', 'provider-key', 'provider-models', 'provider-remove', 'provider-save', 'provider-test',
+  'projects-create', 'projects-delete', 'projects-list', 'projects-update',
   'providers', 'purge-recycled-bot', 'push-register', 'push-unregister', 'remove-agent',
   'repo-stars', 'recover-session', 'recycle-bot', 'resume', 'resume-room-pause', 'resume-work',
   'restore-recycled-bot', 'room-chat', 'room-progress', 'room-todo', 'run-stats',
@@ -57,6 +58,9 @@ export const TEAM_ENDPOINTS = new Set([
   'stop-room-work', 'stop-subagent', 'task-cancel', 'task-note', 'team-workspace',
   'thinking', 'update-bot', 'update-check', 'update-install',
   'update-room', 'usage', 'usage-summary', 'view-reply',
+  'wiki-clear-cache', 'wiki-journal', 'wiki-negative-add', 'wiki-negative-remove',
+  'wiki-proposal-answer', 'wiki-read', 'wiki-revert', 'wiki-search',
+  'wiki-state', 'wiki-write',
   'xai-plan', 'xai-plan-cancel', 'xai-plan-models', 'xai-plan-sign-out',
 ])
 

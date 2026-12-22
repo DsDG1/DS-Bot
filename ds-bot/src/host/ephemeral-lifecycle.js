@@ -73,8 +73,11 @@ function parseDistillationJson(raw) {
             .filter(item => item.label !== '')
             .slice(0, 8)
         : []
-      if (!summary && lessons.length === 0 && exclusions.length === 0) continue
-      return { summary, lessons, exclusions }
+      const decisions = Array.isArray(obj.decisions)
+        ? obj.decisions.map(item => clip(item, 240)).filter(Boolean).slice(0, 6)
+        : []
+      if (!summary && lessons.length === 0 && decisions.length === 0 && exclusions.length === 0) continue
+      return { summary, lessons, decisions, exclusions }
     } catch {
       // try next candidate
     }
@@ -190,8 +193,8 @@ export function install(rt) {
     const system = [
       'You distill durable knowledge when a temporary project group wraps up.',
       'Return ONE raw JSON object only, with NO surrounding prose:',
-      '{"summary":"1-2 sentences","lessons":["short reusable insight"],"exclusions":[{"label":"failed approach to avoid","reason":"why it failed"}]}',
-      '- Only include genuine reusable lessons and clearly refuted/rejected approaches.',
+      '{"summary":"1-2 sentences","lessons":["short reusable insight"],"decisions":["important architectural or product decision worth review"],"exclusions":[{"label":"failed approach to avoid","reason":"why it failed"}]}',
+      '- Only include genuine reusable lessons, key decisions, and clearly refuted/rejected approaches.',
       '- Empty arrays are preferred over filler.',
     ].join('\n')
 
@@ -236,12 +239,44 @@ export function install(rt) {
       }
 
       const addedExclusions = []
-      if (parsed.exclusions.length > 0 && typeof rt.envisagerExclude === 'function') {
-        const scopeKey = scopeKeyForRoom(room)
+      const matchedProject = room.workDir ? rt.projectForWorkDir?.(room.workDir) : undefined
+      const scopeKey = matchedProject ? `project:${matchedProject.id}` : scopeKeyForRoom(room)
+
+      if (matchedProject && parsed.lessons.length > 0 && typeof rt.wikiAppendDoc === 'function') {
+        const date = new Date().toISOString().slice(0, 10)
+        const block = `### ${date} · ${room.name}${goal?.title ? ` — ${goal.title}` : ''}\n${parsed.lessons.map(item => `- ${item}`).join('\n')}`
+        await rt.wikiAppendDoc({
+          scope: 'project',
+          projectId: matchedProject.id,
+          docKey: 'architecture',
+          text: block,
+          reason: `Distilled from completed group "${room.name}"`,
+          by: 'ephemeral',
+        }).catch(() => {})
+      }
+
+      if (matchedProject && Array.isArray(parsed.decisions) && parsed.decisions.length > 0 && typeof rt.wikiPropose === 'function') {
+        for (const decision of parsed.decisions) {
+          await rt.wikiPropose({
+            projectId: matchedProject.id,
+            docKey: 'decisions',
+            title: clip(decision, 80),
+            proposedAppend: decision,
+            reason: `Proposed during wrap-up of "${room.name}"`,
+          }).catch(() => {})
+        }
+      }
+
+      if (parsed.exclusions.length > 0) {
         for (const item of parsed.exclusions) {
           try {
-            const res = await rt.envisagerExclude({ scopeKey, label: item.label, reason: item.reason })
-            if (res?.exclusion) addedExclusions.push(res.exclusion.label)
+            if (typeof rt.wikiNegativeAdd === 'function') {
+              const res = await rt.wikiNegativeAdd({ scopeKey, label: item.label, reason: item.reason, source: 'ephemeral' })
+              if (res?.item) addedExclusions.push(res.item.label)
+            } else if (typeof rt.envisagerExclude === 'function') {
+              const res = await rt.envisagerExclude({ scopeKey, label: item.label, reason: item.reason })
+              if (res?.exclusion) addedExclusions.push(res.exclusion.label)
+            }
           } catch {
             // best-effort negative memory feed
           }
@@ -252,6 +287,7 @@ export function install(rt) {
         status: 'ok',
         summary: parsed.summary,
         lessons: parsed.lessons,
+        decisions: parsed.decisions ?? [],
         exclusions: addedExclusions,
       }
     } catch (error) {

@@ -270,6 +270,7 @@ export function EnvisagerPane({ paneLeft, roster, actions }) {
   const resolveScopePayload = () => {
     if (scopeChoice === 'blank') return { kind: 'blank' }
     if (scopeChoice === 'folder') return { kind: 'folder', folder: customFolder.trim() }
+    if (scopeChoice.startsWith('project:')) return { kind: 'project', projectId: scopeChoice.slice(8) }
     if (scopeChoice.startsWith('bot:')) return { kind: 'bot', botId: scopeChoice.slice(4) }
     if (scopeChoice.startsWith('room:')) return { kind: 'room', roomId: scopeChoice.slice(5) }
     return { kind: 'blank' }
@@ -632,6 +633,12 @@ export function EnvisagerPane({ paneLeft, roster, actions }) {
 
   const scopeOptions = useMemo(() => {
     const options = [{ value: 'blank', label: t('Blank (no specific project)') }]
+    for (const proj of evState.scopes.projects ?? []) {
+      options.push({
+        value: `project:${proj.id}`,
+        label: t('Project: {name}', { name: proj.name }),
+      })
+    }
     for (const bot of evState.scopes.bots ?? []) {
       options.push({
         value: `bot:${bot.id}`,

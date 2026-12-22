@@ -1324,6 +1324,16 @@ export interface HostRuntime {
   privateOwnerOf: any
   /** @owner src/host/bot-code-mode.js */
   projectCodeModeHistory: any
+  /** @owner src/host/projects.js */
+  projectCreate: any
+  /** @owner src/host/projects.js */
+  projectDelete: any
+  /** @owner src/host/projects.js */
+  projectForSession: any
+  /** @owner src/host/projects.js */
+  projectForWorkDir: any
+  /** @owner src/host/projects.js */
+  projectGet: any
   /** @owner src/host/secrets.js */
   projectGroupFile: any
   /** @owner src/host/memory.js */
@@ -1340,6 +1350,10 @@ export interface HostRuntime {
   projectScheduleContent: any
   /** @owner src/host/schedules.js */
   projectScheduledStep: any
+  /** @owner src/host/projects.js */
+  projectsList: any
+  /** @owner src/host/projects.js */
+  projectUpdate: any
   /** @owner src/host/providers.js */
   providerDetail: any
   /** @owner src/host/provider-gate.js */
@@ -1996,6 +2010,34 @@ export interface HostRuntime {
   wasFallbackYielded: any
   /** @owner src/host/delivery.js */
   wasReplyDelivered: any
+  /** @owner src/host/wiki.js */
+  wikiAnswerProposal: any
+  /** @owner src/host/wiki.js */
+  wikiAppendDoc: any
+  /** @owner src/host/wiki.js */
+  wikiClearCache: any
+  /** @owner src/host/wiki.js */
+  wikiJournal: any
+  /** @owner src/host/wiki.js */
+  wikiNegativeAdd: any
+  /** @owner src/host/wiki.js */
+  wikiNegativeList: any
+  /** @owner src/host/wiki.js */
+  wikiNegativeRemove: any
+  /** @owner src/host/wiki.js */
+  wikiPromptBlock: any
+  /** @owner src/host/wiki.js */
+  wikiPropose: any
+  /** @owner src/host/wiki.js */
+  wikiReadDoc: any
+  /** @owner src/host/wiki.js */
+  wikiRevert: any
+  /** @owner src/host/wiki.js */
+  wikiSearch: any
+  /** @owner src/host/wiki.js */
+  wikiState: any
+  /** @owner src/host/wiki.js */
+  wikiWriteDoc: any
   /** @owner src/host/local-agents/index.js */
   withLocalAgentWorkspaceModels: any
   /** @owner src/host/turns.js */

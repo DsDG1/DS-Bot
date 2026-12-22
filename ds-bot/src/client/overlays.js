@@ -7,6 +7,7 @@ import { GroupActivityDialog } from './group-activity.js'
 import { NewChat } from './new-chat.js'
 import { InboxPane } from './inbox.js'
 import { EnvisagerPane } from './envisager.js'
+import { WikiPane } from './wiki.js'
 import { ExchangeDialog } from './exchange.js'
 import { VoiceMode } from './voice.js'
 import { SettingsDialog } from './settings-entry.js'
@@ -32,7 +33,7 @@ const useDefaultSidebarPref = () => 'open'
 const useDefaultFalse = () => false
 const useDefaultNull = () => null
 
-export const coversConversation = ui => Boolean(ui.newChat) || ui.inbox === true || ui.envisager === true
+export const coversConversation = ui => Boolean(ui.newChat) || ui.inbox === true || ui.envisager === true || ui.wiki === true
 
 export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useActivity, useWork, useComputer, useRegistry, useBrowserPages, useBrowserTabs, useBrowserHolds, useBotCompletions, useUpdate, useFrame, useSidebarPref, useSettingsShellHeld, dsh, actions, workspace }) {
   const roster = useRoster(value => value)
@@ -127,7 +128,7 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
     && settledClaimVersion !== rnCurrent
     && typeof actions.claimReleaseNotes === 'function'
   const showNotice = roster.ready === true && roster.telemetryPrompt === true && !noticeDismissed
-    && !settings && !ui.settings && !ui.signIn && !owner && !ui.newChat && !ui.palette && !ui.inbox && !ui.envisager && !ui.voice && !ui.exchange && !ui.groupSearch && !ui.shortcuts && !opening
+    && !settings && !ui.settings && !ui.signIn && !owner && !ui.newChat && !ui.palette && !ui.inbox && !ui.envisager && !ui.wiki && !ui.voice && !ui.exchange && !ui.groupSearch && !ui.shortcuts && !opening
     && !ui.releaseNotes && !releaseNotesOpen && !releaseNotesTarget && !releaseNotesPendingHere
   const [noticeOpen, noticeLeaving] = useLinger(showNotice ? 'notice' : null, DIALOG_EXIT_MS)
 
@@ -143,6 +144,7 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
     && !ui.newChat
     && !ui.inbox
     && !ui.envisager
+    && !ui.wiki
     && !ui.palette
     && !ui.groupSearch
     && !ui.exchange
@@ -242,6 +244,10 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
       name: 'envisager', reset: 'envisager',
       onDismiss: () => actions.closeEnvisager?.(), actions,
     }, createPortal(h(EnvisagerPane, { paneLeft: layout.column, roster, actions }), document.body)) : null,
+    ui.wiki === true && !ui.newChat && ui.inbox !== true && ui.envisager !== true ? h(OverlayBoundary, {
+      name: 'wiki', reset: 'wiki',
+      onDismiss: () => actions.closeWiki?.(), actions,
+    }, createPortal(h(WikiPane, { paneLeft: layout.column, actions }), document.body)) : null,
     ui.palette ? h(OverlayBoundary, {
       name: 'palette', reset: paletteToken,
       onDismiss: () => actions.closePalette?.(paletteToken), actions,

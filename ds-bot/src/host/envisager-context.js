@@ -39,6 +39,7 @@ export function normalizeFolderPath(raw) {
 
 export function scopeKeyFor(resolved) {
   if (!resolved) return 'global'
+  if (resolved.kind === 'project' && resolved.projectId) return `project:${resolved.projectId}`
   if (resolved.workDir) return `dir:${resolved.workDir}`
   if (resolved.kind === 'room' && resolved.roomId) return `room:${resolved.roomId}`
   if (resolved.kind === 'bot' && resolved.botId) return `bot:${resolved.botId}`
@@ -62,8 +63,23 @@ export function persistentMainBotId(rt) {
 
 export function resolveScope(rt, input = {}) {
   const raw = input !== null && typeof input === 'object' ? input : {}
-  const kind = raw.kind === 'folder' || raw.kind === 'bot' || raw.kind === 'room' ? raw.kind : 'blank'
+  const kind = raw.kind === 'project' || raw.kind === 'folder' || raw.kind === 'bot' || raw.kind === 'room' ? raw.kind : 'blank'
   const state = rt.state ?? {}
+
+  if (kind === 'project') {
+    const projectId = typeof raw.projectId === 'string' ? raw.projectId.trim() : ''
+    const proj = projectId ? rt.projectGet?.(projectId) : undefined
+    if (!proj) throw Object.assign(new Error('Unknown project'), { code: 'bot/not-found' })
+    const workDir = normalizeFolderPath(proj.rootDir)
+    const out = {
+      kind: 'project',
+      projectId: proj.id,
+      label: proj.name || proj.id,
+      ...(workDir ? { workDir } : {}),
+    }
+    out.scopeKey = scopeKeyFor(out)
+    return out
+  }
 
   if (kind === 'bot') {
     const botId = typeof raw.botId === 'string' ? raw.botId.trim() : ''
@@ -115,9 +131,12 @@ export function resolveScope(rt, input = {}) {
   }
 }
 
-export function matchingExclusions(exclusions = [], scopeKey = 'global') {
+export function matchingExclusions(exclusions = [], scopeKey = 'global', extraKeys = []) {
   const keys = new Set(['global'])
   if (typeof scopeKey === 'string' && scopeKey !== '') keys.add(scopeKey)
+  for (const key of extraKeys) {
+    if (typeof key === 'string' && key !== '') keys.add(key)
+  }
   return exclusions.filter(item => item && keys.has(item.scopeKey || 'global'))
 }
 
@@ -229,6 +248,29 @@ export async function collectProjectContext(rt, resolvedScope, exclusions = []) 
   const memory = await readMemoryExcerpt(rt, resolvedScope)
   if (memory) sections.push(`## Relevant memory\n${memory}`)
 
+  const matchedProject = resolvedScope.projectId
+    ? rt.projectGet?.(resolvedScope.projectId)
+    : (resolvedScope.workDir ? rt.projectForWorkDir?.(resolvedScope.workDir) : undefined)
+  if (typeof rt.wikiReadDoc === 'function') {
+    const personal = await rt.wikiReadDoc({ scope: 'personal' }).catch(() => null)
+    if (personal?.content?.trim()) {
+      sections.push(`## Personal Wiki preferences\n${clip(personal.content, 1_000)}`)
+    }
+    if (matchedProject) {
+      const wikiChunks = []
+      if (matchedProject.vision) wikiChunks.push(`Vision: ${matchedProject.vision}`)
+      for (const docKey of ['vision', 'architecture', 'decisions', 'known-issues']) {
+        const doc = await rt.wikiReadDoc({ scope: 'project', projectId: matchedProject.id, docKey }).catch(() => null)
+        if (doc?.content?.trim()) {
+          wikiChunks.push(`### ${docKey}\n${clip(doc.content, 900)}`)
+        }
+      }
+      if (wikiChunks.length > 0) {
+        sections.push(`## Living Wiki (${matchedProject.name})\n${clip(wikiChunks.join('\n\n'), 2_800)}`)
+      }
+    }
+  }
+
   if (resolvedScope.kind === 'blank') {
     const visibleBots = Object.values(rt.state?.bots ?? {})
       .filter(bot => bot && !isPrivateBot(bot))
@@ -242,7 +284,11 @@ export async function collectProjectContext(rt, resolvedScope, exclusions = []) 
     if (visibleRooms.length > 0) sections.push(`## Existing groups\n${visibleRooms.join('\n')}`)
   }
 
-  const matched = matchingExclusions(exclusions, resolvedScope.scopeKey)
+  const extraKeys = []
+  if (resolvedScope.workDir) extraKeys.push(`dir:${resolvedScope.workDir}`)
+  if (matchedProject?.id) extraKeys.push(`project:${matchedProject.id}`)
+  if (matchedProject?.rootDir) extraKeys.push(`dir:${matchedProject.rootDir}`)
+  const matched = matchingExclusions(exclusions, resolvedScope.scopeKey, extraKeys)
   if (matched.length > 0) {
     const lines = matched.slice(-40).map(item => (item.reason ? `- ${item.label} (reason: ${item.reason})` : `- ${item.label}`))
     sections.push(`## Hard exclusions (do NOT propose these again)\n${lines.join('\n')}`)

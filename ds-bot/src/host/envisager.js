@@ -329,6 +329,7 @@ export function install(rt) {
   const writeIndex = index => writeJsonAtomic(indexPath, rootDir, index)
 
   const readExclusions = async () => {
+    if (typeof rt.wikiNegativeList === 'function') return rt.wikiNegativeList()
     const data = await readJson(exclusionsPath, { items: [] })
     return Array.isArray(data.items) ? data.items : []
   }
@@ -523,7 +524,13 @@ export function install(rt) {
         workDir: room.workDir ?? null,
         memberCount: Array.isArray(room.members) ? room.members.length : 0,
       }))
-    return { bots, rooms }
+    const projects = (rt.projectsList?.() ?? []).map(proj => ({
+      id: proj.id,
+      name: proj.name,
+      rootDir: proj.rootDir,
+      vision: proj.vision ?? '',
+    }))
+    return { projects, bots, rooms }
   }
 
   async function envisagerState() {
@@ -727,27 +734,42 @@ export function install(rt) {
 
       if (!resolvedLabel) throw badRequest('Provide what to exclude')
 
-      const duplicate = exclusions.find(
-        item => item.scopeKey === resolvedScopeKey && item.label.toLowerCase() === resolvedLabel.toLowerCase(),
-      )
-      let entry = duplicate
-      if (!entry) {
-        entry = {
-          id: makeId('excl'),
+      let entry
+      let nextExclusions
+      if (typeof rt.wikiNegativeAdd === 'function') {
+        const res = await rt.wikiNegativeAdd({
           scopeKey: resolvedScopeKey,
           label: resolvedLabel,
-          ...(cleanReason ? { reason: cleanReason } : {}),
-          ...(treeId ? { treeId } : {}),
-          createdAt: Date.now(),
+          reason: cleanReason,
+          source: 'envisager',
+          treeId,
+        })
+        entry = res.item
+        nextExclusions = res.items
+      } else {
+        const duplicate = exclusions.find(
+          item => item.scopeKey === resolvedScopeKey && item.label.toLowerCase() === resolvedLabel.toLowerCase(),
+        )
+        entry = duplicate
+        if (!entry) {
+          entry = {
+            id: makeId('excl'),
+            scopeKey: resolvedScopeKey,
+            label: resolvedLabel,
+            ...(cleanReason ? { reason: cleanReason } : {}),
+            ...(treeId ? { treeId } : {}),
+            createdAt: Date.now(),
+          }
+          exclusions.push(entry)
+          await writeExclusions(exclusions)
+        } else if (cleanReason && entry.reason !== cleanReason) {
+          entry.reason = cleanReason
+          await writeExclusions(exclusions)
         }
-        exclusions.push(entry)
-        await writeExclusions(exclusions)
-      } else if (cleanReason && entry.reason !== cleanReason) {
-        entry.reason = cleanReason
-        await writeExclusions(exclusions)
+        nextExclusions = exclusions
       }
 
-      return { exclusion: entry, exclusions, ...(treeResult ?? {}) }
+      return { exclusion: entry, exclusions: nextExclusions, ...(treeResult ?? {}) }
     })
   }
 
@@ -755,10 +777,18 @@ export function install(rt) {
     return serialized(async () => {
       const target = String(id ?? '').trim()
       if (!target) throw badRequest('Missing exclusion id')
-      const exclusions = await readExclusions()
-      const removed = exclusions.find(item => item.id === target)
-      const next = exclusions.filter(item => item.id !== target)
-      await writeExclusions(next)
+      let removed
+      let next
+      if (typeof rt.wikiNegativeRemove === 'function') {
+        const res = await rt.wikiNegativeRemove(target)
+        removed = res.removed
+        next = res.items
+      } else {
+        const exclusions = await readExclusions()
+        removed = exclusions.find(item => item.id === target)
+        next = exclusions.filter(item => item.id !== target)
+        await writeExclusions(next)
+      }
       if (removed?.treeId) {
         const tree = await readTree(removed.treeId).catch(() => null)
         if (tree) {

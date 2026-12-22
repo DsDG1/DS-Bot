@@ -99,6 +99,7 @@ export function createTeamStore({
     approvalOpen: null,
     inbox: false,
     envisager: false,
+    wiki: false,
     chatCovered: false,
     messageJump: null,
     ...(extraUi ?? {}),

@@ -29,6 +29,7 @@ import { InboxEntry, InboxIcon, inboxItems, isInboxOnlySecret, secretRequestOf, 
 
 export { InboxEntry, InboxIcon, inboxItems, waitLineOf, waitsOf }
 export { EnvisagerPane, ENVISAGER_CSS } from './envisager.js'
+export { WikiPane, WIKI_CSS } from './wiki.js'
 
 const NONE = []
 const useNothing = () => undefined

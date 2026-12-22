@@ -71,11 +71,13 @@ export function install(rt) {
     const bot = rt.botOf(self)
     if (bot !== undefined) {
       const main = rt.isMainForTurn?.(id) ?? rt.isMain(self)
+      const wiki = rt.wikiPromptBlock?.(id)
       return [
         '# Your identity',
         `You are ${bot.name}, a Bot on the user's team in DS Bot.${bot.role ? ` Your role: ${bot.role}.` : ''}`,
         bot.instructions ? `\n${bot.instructions}` : '',
         ...(main ? ['', MAIN_RULES] : []),
+        ...(wiki ? ['', wiki] : []),
       ].join('\n')
     }
     const room = rt.roomOf(id)
