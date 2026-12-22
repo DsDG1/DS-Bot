@@ -1664,9 +1664,6 @@ export function TeamSidebar(props) {
         h(UpdateButton, { useUpdate: props.useUpdate, actions }),
         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('Search'), title: t('Search'), onClick: () => actions.openPalette() }, h(SearchIcon)),
         h(InboxEntry, { roster, open: inboxOpen, actions: rowActions }),
-        h(EnvisagerEntry, { open: envisagerOpen, actions: rowActions }),
-        h(WikiEntry, { open: wikiOpen, actions: rowActions }),
-        h(ProactiveEntry, { open: proactiveOpen, actions: rowActions }),
         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
         h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': t('Collapse sidebar'), title: t('Collapse sidebar'), onClick: onToggle }, h(SidebarIcon)))
     : h('div', { className: 'bt-rail-top' },
@@ -1706,6 +1703,10 @@ export function TeamSidebar(props) {
   const canDragSection = wideContent && !roster.readOnly && sections.length > 1
   const content = h('div', { className: wideContent ? 'bt-side' : 'bt-side bt-rail', onKeyDown: typeToSearch },
     top,
+    wideContent ? h('div', { className: 'bt-pa-bar', role: 'navigation', 'aria-label': t('Personal assistant') },
+      h(EnvisagerEntry, { open: envisagerOpen, showLabel: true, actions: rowActions }),
+      h(WikiEntry, { open: wikiOpen, showLabel: true, actions: rowActions }),
+      h(ProactiveEntry, { open: proactiveOpen, showLabel: true, actions: rowActions })) : null,
     wideContent && roster.readOnly ? h('div', { className: 'bt-hint bt-read-only', role: 'status' }, hostText(roster.readOnly)) : null,
     h('div', {
       ref: listRef, className: 'bt-list', role: 'region', 'aria-label': t('Bot list'),
@@ -2287,6 +2288,12 @@ export const SIDEBAR_CSS = `
 .bt-confirm-go:disabled{opacity:.6;cursor:default}
 .bt-side-top .bt-brand{cursor:default;padding-left:6px}
 .bt-side-top .bt-brand:hover{background:none}
+.bt-pa-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0 2px 6px;flex:none}
+.bt-pa-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;height:28px;padding:0 6px;border:1px solid var(--bt-line);border-radius:10px;background:transparent;color:var(--bt-ink-2);font:inherit;font-size:12px;line-height:16px;font-weight:500;cursor:pointer;transition:background-color .12s ease,color .12s ease}
+.bt-pa-btn:hover{background:var(--bt-hover);color:var(--bt-ink)}
+.bt-pa-btn[aria-current=page]{background:var(--bt-active);border-color:var(--bt-accent);color:var(--bt-ink)}
+.bt-pa-btn svg{flex:none;width:14px;height:14px}
+.bt-pa-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-brand .bt-mark{flex:none}
 .bt-pin{flex:none;display:inline-flex;color:var(--bt-ink-3)}
 .bt-rail .bt-row{position:relative}

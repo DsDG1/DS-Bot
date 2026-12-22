@@ -219,7 +219,8 @@ export function install(rt) {
       try { extra = source() } catch (error) { rt.warn?.('ds-bot: an inbox source failed: %s', error?.message ?? error); continue }
       for (const raw of Array.isArray(extra) ? extra : []) {
         const item = sourceItem(raw)
-        if (item !== undefined && known(item.botId, item.roomId)) items.push(item)
+        const isGlobalProactive = item !== undefined && item.kind === 'proactive' && item.botId === undefined && item.roomId === undefined
+        if (item !== undefined && (known(item.botId, item.roomId) || isGlobalProactive)) items.push(item)
       }
     }
 

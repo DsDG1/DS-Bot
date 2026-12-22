@@ -241,6 +241,8 @@ function ItemBody({ item, bot, payload, locked, summary, roster, actions, hooks,
       )
     case 'learning':
       return payload ? h(ProposalCard, { proposal: payload, actions, onFailure: () => {}, onResolved: () => {} }) : openFallback()
+    case 'proactive':
+      return compact('Open Proactive', open, { primary: false })
     default:
       return openFallback()
   }
@@ -278,7 +280,7 @@ function TriageCard({ item, bot, room, livePayload, generation, leavePhase, outc
   const scrub = locked && SCRUB_ON_LOCK.has(item.kind)
   const frozenMinHeight = scrub && heightRef.current > 0 ? `${heightRef.current}px` : undefined
   const shownOutcome = outcome ?? DEFAULT_OUTCOME
-  const showOpenLink = !locked && !isInboxOnlySecret(roster, item) && livePayload !== null
+  const showOpenLink = !locked && !isInboxOnlySecret(roster, item) && item.kind !== 'proactive' && livePayload !== null
   return h('div', {
     className: 'bt-ib-slot',
     'data-exiting': exiting || undefined,

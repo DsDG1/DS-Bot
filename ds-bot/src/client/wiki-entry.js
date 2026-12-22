@@ -15,16 +15,19 @@ export function WikiIcon({ size = 16 }) {
     h('path', { d: 'M10 5.2v11.6' }))
 }
 
-export function WikiEntry({ open, rail, actions }) {
+export function WikiEntry({ open, rail, showLabel = false, actions }) {
   const label = t('Living Wiki')
+  const shortLabel = t('Wiki')
   const toggle = () => (open ? actions.closeWiki?.() : actions.openWiki?.())
   return h('button', {
     type: 'button',
-    className: 'bt-round bt-wk-trigger',
+    className: showLabel ? 'bt-pa-btn bt-wk-trigger' : 'bt-round bt-wk-trigger',
     'aria-label': label,
     title: label,
     'aria-current': open ? 'page' : undefined,
     'data-rail': rail || undefined,
     onClick: toggle,
-  }, h(WikiIcon, { size: 16 }))
+  },
+  h(WikiIcon, { size: showLabel ? 14 : 16 }),
+  showLabel ? h('span', { className: 'bt-pa-label' }, shortLabel) : null)
 }

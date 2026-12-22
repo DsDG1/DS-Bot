@@ -313,9 +313,7 @@ export function install(rt) {
 
   const readConfig = async () => {
     const data = await readJson(configPath, {})
-    return {
-      ...(typeof data.modelRef === 'string' && data.modelRef.trim() !== '' ? { modelRef: data.modelRef.trim() } : {}),
-    }
+    return typeof data.modelRef === 'string' && data.modelRef.trim() !== '' ? { modelRef: data.modelRef.trim() } : {}
   }
   const writeConfig = config => writeJsonAtomic(configPath, rootDir, config)
 
@@ -769,7 +767,7 @@ export function install(rt) {
         nextExclusions = exclusions
       }
 
-      return { exclusion: entry, exclusions: nextExclusions, ...(treeResult ?? {}) }
+      return { exclusion: entry, exclusions: nextExclusions, ...treeResult }
     })
   }
 
@@ -935,7 +933,7 @@ export function install(rt) {
 
     // mode === 'goal': DS Bot requires >= 2 non-private Bots per group chat.
     const bots = rt.state?.bots ?? {}
-    const isUsableMember = id => typeof id === 'string' && bots[id] !== undefined && !isPrivateBot(bots[id])
+    const isUsableMember = id => typeof id === 'string' && bots[id] !== undefined && !isPrivateBot(bots[id]) && bots[id].ephemeral?.outsider !== true
     const members = [adminId]
     const addMember = (id) => {
       if (isUsableMember(id) && !members.includes(id) && members.length < ROOM_MAX_MEMBERS) {
@@ -954,7 +952,7 @@ export function install(rt) {
 
     if (members.length < 2) {
       for (const bot of Object.values(bots)) {
-        if (isUsableMember(bot?.id)) addMember(bot.id)
+        if (isUsableMember(bot?.id) && !bot.ephemeral) addMember(bot.id)
         if (members.length >= 2) break
       }
     }

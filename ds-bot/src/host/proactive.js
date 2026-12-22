@@ -137,6 +137,7 @@ export function proactiveRoutes(rt) {
         return rt.proactiveActFinding({
           id: String(body.id ?? ''),
           action: String(body.action ?? ''),
+          language: typeof body.language === 'string' ? body.language : undefined,
         })
       },
     },
@@ -315,13 +316,16 @@ export function install(rt) {
     return { raw, modelRef }
   }
 
-  function todayTokensUsed() {
+  async function todayTokensUsed() {
     try {
       if (typeof rt.usageDayRows !== 'function') return 0
       const today = new Date().toISOString().slice(0, 10)
-      const rows = rt.usageDayRows({ since: today }) ?? []
+      const rows = await rt.usageDayRows(today)
       if (!Array.isArray(rows)) return 0
-      return rows.reduce((sum, row) => sum + (Number(row?.input) || 0) + (Number(row?.output) || 0) + (Number(row?.total) || 0), 0)
+      return rows.reduce((sum, row) => {
+        const parts = (Number(row?.input) || 0) + (Number(row?.output) || 0) + (Number(row?.cacheRead) || 0) + (Number(row?.cacheWrite) || 0)
+        return sum + (parts > 0 ? parts : (Number(row?.total) || 0))
+      }, 0)
     } catch {
       return 0
     }
@@ -355,7 +359,7 @@ export function install(rt) {
       config,
       findings,
       idleTasks,
-      todayTokens: todayTokensUsed(),
+      todayTokens: await todayTokensUsed(),
       projects: rt.projectsList?.() ?? [],
       availableModels,
     }
@@ -505,7 +509,7 @@ export function install(rt) {
     return { finding, modelRef }
   }
 
-  async function proactiveActFinding({ id, action } = {}) {
+  async function proactiveActFinding({ id, action, language } = {}) {
     const targetId = String(id ?? '').trim()
     const finding = getFindingsSync().find(item => item.id === targetId)
     if (!finding) throw notFound('Finding not found')
@@ -526,6 +530,7 @@ export function install(rt) {
         mode: finding.kind === 'opportunity' ? 'explore' : 'project',
         scope,
         prompt: `${finding.title}\n${finding.summary}`,
+        ...(language ? { language } : {}),
       })
       treeId = started?.tree?.id
       finding.status = 'expanded'
@@ -618,7 +623,7 @@ export function install(rt) {
 
   async function proactiveIdleRun({ force = false, taskId, language } = {}) {
     const cfg = getConfigSync()
-    const tokens = todayTokensUsed()
+    const tokens = await todayTokensUsed()
     const gate = canRunIdleTask(cfg.idlePool, tokens, new Date(), { force })
     if (!gate.allowed) return { ran: false, reason: gate.reason, todayTokens: tokens }
 
@@ -771,12 +776,25 @@ export function install(rt) {
     timer = setInterval(() => {
       if (rt.readOnly?.() !== undefined) return
       void proactiveIdleRun({ force: false }).catch(() => {})
-      const maint = getConfigSync().selfMaintenance
+      const cfg = getConfigSync()
+      const maint = cfg.selfMaintenance
       if (maint.enabled) {
         const intervalMs = (maint.intervalDays || 15) * 24 * 60 * 60_000
         if (!maint.lastRunAt || Date.now() - maint.lastRunAt >= intervalMs) {
           void proactiveRunSelfMaintenance({ fetchUpstream: false }).catch(() => {})
         }
+      }
+      const dueInspections = Object.entries(cfg.inspectionsByProject ?? {}).filter(([, entry]) => {
+        if (entry?.enabled !== true) return false
+        const intervalMs = (entry.intervalHours || 24) * 3_600_000
+        return !entry.lastRunAt || Date.now() - entry.lastRunAt >= intervalMs
+      })
+      if (dueInspections.length > 0) {
+        void (async () => {
+          for (const [projectId, entry] of dueInspections) {
+            await proactiveRunInspection({ projectId, checks: entry.checks }).catch(() => {})
+          }
+        })()
       }
     }, timerMs)
     timer.unref?.()

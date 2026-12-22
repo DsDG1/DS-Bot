@@ -4421,6 +4421,12 @@ const PROACTIVE_ZH = {
   "Check historical bugs": "复查历史 Bug",
   "Refresh docs / Wiki": "更新文档 / Wiki",
   "Spot dead code": "排查废弃代码",
-  "Explore alternatives": "探索备选方案"
+  "Explore alternatives": "探索备选方案",
+  "Open Proactive": "打开主动巡检",
+  "Personal assistant": "个人助手",
+  "Auto-inspect this project periodically": "定期自动巡检此项目",
+  "Repository path (optional)": "仓库路径（可选）",
+  "Leave blank to use current runtime folder": "留空则使用当前运行目录",
+  "Save path": "保存路径"
 }
 Object.assign(ZH, PROACTIVE_ZH)

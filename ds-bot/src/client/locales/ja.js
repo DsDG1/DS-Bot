@@ -4961,6 +4961,12 @@ const PROACTIVE_JA = {
   "Check historical bugs": "Check historical bugs",
   "Refresh docs / Wiki": "Refresh docs / Wiki",
   "Spot dead code": "Spot dead code",
-  "Explore alternatives": "Explore alternatives"
+  "Explore alternatives": "Explore alternatives",
+  "Open Proactive": "Open Proactive",
+  "Personal assistant": "Personal assistant",
+  "Auto-inspect this project periodically": "Auto-inspect this project periodically",
+  "Repository path (optional)": "Repository path (optional)",
+  "Leave blank to use current runtime folder": "Leave blank to use current runtime folder",
+  "Save path": "Save path"
 }
 Object.assign(JA, PROACTIVE_JA)

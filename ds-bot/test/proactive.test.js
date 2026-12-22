@@ -8,8 +8,10 @@ import { afterEach, test } from 'node:test'
 import { install as installProjects } from '../src/host/projects.js'
 import { install as installWiki } from '../src/host/wiki.js'
 import { install as installEnvisager } from '../src/host/envisager.js'
+import { install as installInbox } from '../src/host/inbox.js'
 import { install as installProactive, proactiveRoutes } from '../src/host/proactive.js'
 import { canRunIdleTask, isInQuietHours, shouldSurfaceInInbox } from '../src/host/proactive-policy.js'
+import { inboxTag } from '../src/shared/inbox-text.js'
 
 const execFile = promisify(execFileCb)
 const tempDirs = []
@@ -27,9 +29,10 @@ afterEach(async () => {
   }
 })
 
-function makeFakeRt(home, projRoot, { llmReplies = [], todayTokens = 0 } = {}) {
+function makeFakeRt(home, projRoot, { llmReplies = [], todayTokens = 0, cacheRead = 0, withRealInbox = false } = {}) {
   const llmCalls = []
   const inboxSources = []
+  const usageCalls = []
   let inboxChanges = 0
   let idx = 0
 
@@ -60,9 +63,14 @@ function makeFakeRt(home, projRoot, { llmReplies = [], todayTokens = 0 } = {}) {
       { ref: 'local-claude-code/default', provider: 'local-claude-code', name: 'CLI' },
     ],
     defaultRef: () => 'relay/fast',
-    usageDayRows: () => [{ input: todayTokens, output: 0 }],
-    addInboxSource: (fn) => { inboxSources.push(fn); return () => {} },
-    inboxChanged: () => { inboxChanges += 1 },
+    usageDayRows: async (dayUtc) => {
+      usageCalls.push(dayUtc)
+      return [{ session: 's1', owner: 'chief', provider: 'relay', input: todayTokens, cacheRead, cacheWrite: 0, output: 0, calls: 1 }]
+    },
+    ...(withRealInbox ? {} : {
+      addInboxSource: (fn) => { inboxSources.push(fn); return () => {} },
+      inboxChanged: () => { inboxChanges += 1 },
+    }),
     assembleLlm: async (opts) => {
       llmCalls.push(opts)
       const text = llmReplies[idx++] ?? '{"hasFindings":false}'
@@ -73,8 +81,9 @@ function makeFakeRt(home, projRoot, { llmReplies = [], todayTokens = 0 } = {}) {
   installProjects(rt)
   installWiki(rt)
   installEnvisager(rt)
+  if (withRealInbox) installInbox(rt)
   installProactive(rt)
-  return { rt, llmCalls, inboxSources, getInboxChanges: () => inboxChanges }
+  return { rt, llmCalls, inboxSources, usageCalls, getInboxChanges: () => inboxChanges }
 }
 
 test('notification throttling modes and wrap-around quiet hours gate Inbox items', () => {
@@ -157,20 +166,26 @@ test('outsider review and outsider ephemeral Bots receive zero Living Wiki or hi
   assert.match(sentUserText, /Simple public intro/)
 })
 
-test('role model routing rejects CLI routes and idle pool respects token budget and window', async () => {
+test('role model routing rejects CLI routes and idle pool respects async usageDayRows token budget and window', async () => {
   const home = await makeTempDir()
   const projRoot = await makeTempDir()
-  const { rt } = makeFakeRt(home, projRoot, {
-    todayTokens: 600_000,
+  const { rt, usageCalls } = makeFakeRt(home, projRoot, {
+    todayTokens: 350_000,
+    cacheRead: 250_000,
     llmReplies: ['Reviewed unit test gaps concisely.'],
   })
 
+  const hour = new Date().getHours()
   await assert.rejects(() => rt.proactiveSetConfig({ roleModels: { verifier: 'local-claude-code/default' } }), /CLI/i)
   await rt.proactiveSetConfig({
     roleModels: { verifier: 'openai/reviewer' },
-    idlePool: { enabled: true, dailyTokenLimit: 500_000, windowStartHour: 0, windowEndHour: 23 },
+    idlePool: { enabled: true, dailyTokenLimit: 500_000, windowStartHour: hour, windowEndHour: (hour + 2) % 24 },
   })
   assert.equal(rt.modelForRole('verifier'), 'openai/reviewer')
+
+  const st = await rt.proactiveState()
+  assert.equal(st.todayTokens, 600_000)
+  assert.match(usageCalls[0], /^\d{4}-\d{2}-\d{2}$/)
 
   assert.equal(canRunIdleTask({ enabled: true, dailyTokenLimit: 500_000, windowStartHour: 1, windowEndHour: 6 }, 100, new Date(2026, 11, 22, 12, 0)).reason, 'outside-window')
   assert.equal(canRunIdleTask({ enabled: true, dailyTokenLimit: 500_000, windowStartHour: 0, windowEndHour: 23 }, 600_000, new Date(2026, 11, 22, 12, 0)).reason, 'budget-reached')
@@ -179,10 +194,52 @@ test('role model routing rejects CLI routes and idle pool respects token budget 
   const blocked = await rt.proactiveIdleRun({ force: false })
   assert.equal(blocked.ran, false)
   assert.equal(blocked.reason, 'budget-reached')
+  assert.equal(blocked.todayTokens, 600_000)
 
   const forced = await rt.proactiveIdleRun({ force: true })
   assert.equal(forced.ran, true)
   assert.equal(forced.task.status, 'done')
+})
+
+test('real host/inbox.js surfaces global proactive items without attaching them to any Bot', async () => {
+  const home = await makeTempDir()
+  const projRoot = await makeTempDir()
+  await writeFile(join(projRoot, 'README.md'), '# InboxDemo\nSimple demo.\n')
+
+  const { rt } = makeFakeRt(home, projRoot, {
+    withRealInbox: true,
+    llmReplies: [
+      '{"hasFindings":true,"findings":[{"kind":"inspection","severity":"info","title":"Stale TODO","summary":"Found an old TODO.","details":"Line 42"}]}',
+      '{"hasFindings":true,"findings":[{"kind":"inspection","severity":"critical","title":"Crash path","summary":"Unhandled null.","details":"Line 99"}]}',
+    ],
+  })
+  const { project } = await rt.projectCreate({ name: 'InboxDemo', rootDir: projRoot })
+  await rt.proactiveRunInspection({ projectId: project.id })
+  await rt.proactiveRunInspection({ projectId: project.id })
+
+  // Default daily mode: only critical surfaces (not non-digest info).
+  const dailyView = rt.inboxView()
+  assert.equal(dailyView.items.length, 1)
+  assert.equal(dailyView.items[0].kind, 'proactive')
+  assert.equal(dailyView.items[0].botId, undefined)
+  assert.equal(dailyView.items[0].roomId, undefined)
+  assert.equal(inboxTag(dailyView.items[0]), 'Proactive')
+
+  // Active mode surfaces both (outside quiet hours).
+  const hour = new Date().getHours()
+  await rt.proactiveSetConfig({
+    notificationPolicy: { mode: 'active', quietHoursStart: (hour + 4) % 24, quietHoursEnd: (hour + 6) % 24 },
+  })
+  assert.equal(rt.inboxView().items.length, 2)
+
+  // DND suppresses all proactive items.
+  await rt.proactiveSetConfig({ notificationPolicy: { mode: 'dnd' } })
+  assert.equal(rt.inboxView().items.length, 0)
+
+  // Quiet mode surfaces critical only.
+  await rt.proactiveSetConfig({ notificationPolicy: { mode: 'quiet' } })
+  assert.equal(rt.inboxView().items.length, 1)
+  assert.match(rt.inboxView().items[0].text, /Crash path/)
 })
 
 test('bi-weekly self-maintenance check is read-only and produces a maintenance finding', async () => {

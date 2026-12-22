@@ -136,9 +136,13 @@ docker compose up -d
 - 联动改动：
   - `roster.js` / `wiki.js` / `tools.js`：支持 `ephemeral.outsider`（`wikiPromptBlock` 对局外人临时工严格返回空字符串）及 `create_bot` 自动读取 `rt.modelForRole(ephemeral_role)`；
   - `envisager.js` 支持 `initialTreeId` 从主动发现卡片一键跳转到新建许愿树；
-  - `inbox.js` 兼容 `kind: 'proactive'` 点击直达主动巡检中心，并重导出 `ProactivePane` / `PROACTIVE_CSS` 供桌面端 `overlays-lazy.js` 按需懒加载（零跨包白名单扩充）。
+  - `host/inbox.js` 允许全局无 `botId`/`roomId` 的 `proactive` 条目受节制策略过滤注入 Inbox，`shared/inbox-text.js` 添加 `Proactive` 标签，`client/inbox.js` 为 `proactive` 提供「打开主动巡检」直达按钮且不重复显示「在聊天中打开」；并重导出 `ProactivePane` / `PROACTIVE_CSS` 供桌面端 `overlays-lazy.js` 按需懒加载（零跨包白名单扩充）；
+  - `sidebar.js` 保持 `.bt-side-top` 与上游一致，在展开侧栏顶栏下方新增紧凑三格 `.bt-pa-bar`（许愿 / 知识库 / 主动巡检），防止 280px 默认侧栏溢出；窄轨模式保持图标入口；
+  - `proactive.js` 修正 `todayTokensUsed()` 异步调用 `rt.usageDayRows('YYYY-MM-DD')` 并累计 `input / output / cacheRead / cacheWrite`，定期定时器同步调度已启用的 `inspectionsByProject`，`proactive-finding-act` 透传界面语言，策略数值与自维护 `repoDir` 改为失焦/点击保存，并提供按项目自动体检开关；
+  - `ephemeral-lifecycle.js` 结项提炼补入 `goal.evidence`；
+  - 全链路端到端集成测试：`ds-bot/test/corvelle-e2e.test.js`。
 - 路由：`registerChannelRoutes('proactive', proactiveRoutes(rt))` 共 12 个端点，同步加入 `remote-endpoints.js` 与 `browser-endpoints.js`。
-- 测试：`ds-bot/test/proactive.test.js`。
+- 测试：`ds-bot/test/proactive.test.js`、`ds-bot/test/corvelle-e2e.test.js`。
 
 ## 登录实现方式与上游风险
 

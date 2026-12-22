@@ -179,6 +179,7 @@ export function install(rt) {
       if (goal.title) parts.push(`Goal: ${goal.title}`)
       if (goal.objective) parts.push(`Objective: ${goal.objective}`)
       if (goal.summary) parts.push(`Summary: ${goal.summary}`)
+      if (goal.evidence) parts.push(`Evidence: ${clip(goal.evidence, 1_500)}`)
       if (Array.isArray(goal.constraints) && goal.constraints.length > 0) {
         parts.push(`Constraints:\n${goal.constraints.map(c => `- ${c}`).join('\n')}`)
       }
@@ -267,19 +268,17 @@ export function install(rt) {
         }
       }
 
-      if (parsed.exclusions.length > 0) {
-        for (const item of parsed.exclusions) {
-          try {
-            if (typeof rt.wikiNegativeAdd === 'function') {
-              const res = await rt.wikiNegativeAdd({ scopeKey, label: item.label, reason: item.reason, source: 'ephemeral' })
-              if (res?.item) addedExclusions.push(res.item.label)
-            } else if (typeof rt.envisagerExclude === 'function') {
-              const res = await rt.envisagerExclude({ scopeKey, label: item.label, reason: item.reason })
-              if (res?.exclusion) addedExclusions.push(res.exclusion.label)
-            }
-          } catch {
-            // best-effort negative memory feed
+      for (const item of parsed.exclusions) {
+        try {
+          if (typeof rt.wikiNegativeAdd === 'function') {
+            const res = await rt.wikiNegativeAdd({ scopeKey, label: item.label, reason: item.reason, source: 'ephemeral' })
+            if (res?.item) addedExclusions.push(res.item.label)
+          } else if (typeof rt.envisagerExclude === 'function') {
+            const res = await rt.envisagerExclude({ scopeKey, label: item.label, reason: item.reason })
+            if (res?.exclusion) addedExclusions.push(res.exclusion.label)
           }
+        } catch {
+          // best-effort negative memory feed
         }
       }
 

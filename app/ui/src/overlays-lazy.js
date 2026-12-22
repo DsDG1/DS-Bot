@@ -218,7 +218,7 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
         LazyInboxPane.preload?.()
       } else if (target.closest('.bt-account, .bt-account-menu, .dsb-settings')) {
         preloadSettingsDialog()
-      } else if (target.closest('.bt-side-top button, .bt-leftcol-foot-rail button')) {
+      } else if (target.closest('.bt-side-top button, .bt-pa-bar button, .bt-leftcol-foot-rail button')) {
         LazyCommandPalette.preload?.()
         LazyNewChat.preload?.()
         LazyInboxPane.preload?.()

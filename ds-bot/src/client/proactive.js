@@ -4,9 +4,20 @@
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { call } from './api.js'
 import { CloseIcon } from './icons.js'
-import { t } from './i18n.js'
+import { language as currentLocale, t } from './i18n.js'
 import { ProactiveIcon } from './proactive-entry.js'
 import { DeepView, EmptyState, Segmented, SelectMenu, StatusAlert, Switch } from './ui/index.js'
+
+const LANGUAGE_NAME = {
+  en: 'English',
+  zh: 'Simplified Chinese',
+  'zh-tw': 'Traditional Chinese',
+  ja: 'Japanese',
+  ko: 'Korean',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+}
 
 const NOTIF_MODES = [
   { value: 'quiet', label: 'Quiet (critical only)' },
@@ -85,20 +96,42 @@ export function ProactivePane({ paneLeft, roster, actions }) {
   const [idleTitle, setIdleTitle] = useState('')
   const [idlePrompt, setIdlePrompt] = useState('')
 
+  // Draft numeric & path fields so typing doesn't fire proactive-config on every keystroke.
+  const [draftQuietStart, setDraftQuietStart] = useState('23')
+  const [draftQuietEnd, setDraftQuietEnd] = useState('8')
+  const [draftTokenLimit, setDraftTokenLimit] = useState('500000')
+  const [draftWinStart, setDraftWinStart] = useState('1')
+  const [draftWinEnd, setDraftWinEnd] = useState('6')
+  const [draftRepoDir, setDraftRepoDir] = useState('')
+
   const paneRef = useRef(null)
+  const readOnly = Boolean(roster?.readOnly)
+  const activeLang = LANGUAGE_NAME[currentLocale?.()] ?? undefined
+
+  const syncDrafts = useCallback((cfg) => {
+    if (!cfg) return
+    setDraftQuietStart(String(cfg.notificationPolicy?.quietHoursStart ?? 23))
+    setDraftQuietEnd(String(cfg.notificationPolicy?.quietHoursEnd ?? 8))
+    setDraftTokenLimit(String(cfg.idlePool?.dailyTokenLimit ?? 500_000))
+    setDraftWinStart(String(cfg.idlePool?.windowStartHour ?? 1))
+    setDraftWinEnd(String(cfg.idlePool?.windowEndHour ?? 6))
+    setDraftRepoDir(String(cfg.selfMaintenance?.repoDir ?? ''))
+  }, [])
 
   const refreshState = useCallback(async () => {
     try {
       const data = await call('proactive-state')
       if (data && typeof data === 'object') {
+        const nextCfg = data.config ?? state.config
         setState({
-          config: data.config ?? state.config,
+          config: nextCfg,
           findings: Array.isArray(data.findings) ? data.findings : [],
           idleTasks: Array.isArray(data.idleTasks) ? data.idleTasks : [],
           todayTokens: Number(data.todayTokens) || 0,
           projects: Array.isArray(data.projects) ? data.projects : [],
           availableModels: Array.isArray(data.availableModels) ? data.availableModels : [],
         })
+        syncDrafts(nextCfg)
         if (!inspectProjId && data.projects?.[0]?.id) {
           setInspectProjId(data.projects[0].id)
           setOutsiderProjId(data.projects[0].id)
@@ -109,7 +142,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     } finally {
       setLoading(false)
     }
-  }, [inspectProjId])
+  }, [inspectProjId, syncDrafts])
 
   useEffect(() => {
     void refreshState()
@@ -131,7 +164,10 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     setBusy('config')
     try {
       const res = await call('proactive-config', patch)
-      if (res?.config) setState(prev => ({ ...prev, config: res.config }))
+      if (res?.config) {
+        setState(prev => ({ ...prev, config: res.config }))
+        syncDrafts(res.config)
+      }
       setNotice(t('Policy updated.'))
     } catch (err) {
       setError(err?.message || t('Could not update policy'))
@@ -146,7 +182,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     setNotice('')
     setBusy('inspect')
     try {
-      const res = await call('proactive-inspect', { projectId: inspectProjId, checks: inspectChecks })
+      const res = await call('proactive-inspect', { projectId: inspectProjId, checks: inspectChecks, ...(activeLang ? { language: activeLang } : {}) })
       await refreshState()
       if (res?.quiet) setNotice(t('All quiet — nothing urgent found.'))
       else {
@@ -171,6 +207,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
         projectId: outsiderProjId || undefined,
         persona,
         targetHint: outsiderHint.trim(),
+        ...(activeLang ? { language: activeLang } : {}),
       })
       await refreshState()
       setNotice(t('Outsider review added as hypotheses to review.'))
@@ -187,7 +224,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     setNotice('')
     setBusy(`act:${id}`)
     try {
-      const res = await call('proactive-finding-act', { id, action })
+      const res = await call('proactive-finding-act', { id, action, ...(activeLang ? { language: activeLang } : {}) })
       if (Array.isArray(res?.findings)) setState(prev => ({ ...prev, findings: res.findings }))
       if (action === 'expand' && res?.treeId) {
         actions.openEnvisager?.(res.treeId)
@@ -255,7 +292,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     setNotice('')
     setBusy(`idle-run:${taskId ?? 'next'}`)
     try {
-      const res = await call('proactive-idle-run', { force: true, taskId })
+      const res = await call('proactive-idle-run', { force: true, taskId, ...(activeLang ? { language: activeLang } : {}) })
       await refreshState()
       if (res?.ran) setNotice(t('Idle task finished — result added to Feed.'))
       else setNotice(t('Idle task skipped: {reason}', { reason: res?.reason ?? 'unknown' }))
@@ -320,7 +357,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
   }, [state.availableModels, roster?.models])
 
   const openFindings = state.findings.filter(item => item.status === 'open')
-  const isWorking = busy !== ''
+  const isWorking = busy !== '' || readOnly
   const toggleCheck = (id) => {
     setInspectChecks(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]))
   }
@@ -372,6 +409,22 @@ export function ProactivePane({ paneLeft, roster, actions }) {
         ? h('div', { className: 'bt-pr-meta' }, t('Register a project in Living Wiki first.'))
         : h('div', { className: 'bt-pr-stack' },
             h(SelectMenu, { value: inspectProjId, onChange: setInspectProjId, options: projectOnlyOptions, label: t('Project') }),
+            h('div', { className: 'bt-pr-switch-row' },
+              h('span', null, t('Auto-inspect this project periodically')),
+              h(Switch, {
+                label: t('Auto-inspect this project periodically'),
+                disabled: isWorking,
+                on: state.config.inspectionsByProject?.[inspectProjId]?.enabled === true,
+                onChange: next => saveConfig({
+                  inspectionsByProject: {
+                    [inspectProjId]: {
+                      ...(state.config.inspectionsByProject?.[inspectProjId] ?? { intervalHours: 24 }),
+                      enabled: next,
+                      checks: inspectChecks,
+                    },
+                  },
+                }),
+              })),
             h('div', { className: 'bt-pr-checks' },
               CHECK_OPTIONS.map(opt => h('button', {
                 key: opt.id, type: 'button', className: 'bt-pr-check-btn',
@@ -427,23 +480,41 @@ export function ProactivePane({ paneLeft, roster, actions }) {
         h('div', { className: 'bt-pr-field' },
           h('label', { className: 'bt-pr-label' }, t('Daily token cap')),
           h('input', {
-            type: 'number', className: 'bt-pr-input', min: 0,
-            value: state.config.idlePool?.dailyTokenLimit ?? 500_000,
-            onChange: event => saveConfig({ idlePool: { dailyTokenLimit: Number(event.target.value) || 0 } }),
+            type: 'number', className: 'bt-pr-input', min: 0, disabled: readOnly,
+            value: draftTokenLimit,
+            onChange: event => setDraftTokenLimit(event.target.value),
+            onBlur: () => {
+              const next = Math.max(0, Number(draftTokenLimit) || 0)
+              if (next !== (state.config.idlePool?.dailyTokenLimit ?? 500_000)) {
+                void saveConfig({ idlePool: { dailyTokenLimit: next } })
+              }
+            },
           })),
         h('div', { className: 'bt-pr-field' },
           h('label', { className: 'bt-pr-label' }, t('Window start (hour)')),
           h('input', {
-            type: 'number', className: 'bt-pr-input', min: 0, max: 23,
-            value: state.config.idlePool?.windowStartHour ?? 1,
-            onChange: event => saveConfig({ idlePool: { windowStartHour: Number(event.target.value) || 0 } }),
+            type: 'number', className: 'bt-pr-input', min: 0, max: 23, disabled: readOnly,
+            value: draftWinStart,
+            onChange: event => setDraftWinStart(event.target.value),
+            onBlur: () => {
+              const next = Math.max(0, Math.min(23, Number(draftWinStart) || 0))
+              if (next !== (state.config.idlePool?.windowStartHour ?? 1)) {
+                void saveConfig({ idlePool: { windowStartHour: next } })
+              }
+            },
           })),
         h('div', { className: 'bt-pr-field' },
           h('label', { className: 'bt-pr-label' }, t('Window end (hour)')),
           h('input', {
-            type: 'number', className: 'bt-pr-input', min: 0, max: 23,
-            value: state.config.idlePool?.windowEndHour ?? 6,
-            onChange: event => saveConfig({ idlePool: { windowEndHour: Number(event.target.value) || 0 } }),
+            type: 'number', className: 'bt-pr-input', min: 0, max: 23, disabled: readOnly,
+            value: draftWinEnd,
+            onChange: event => setDraftWinEnd(event.target.value),
+            onBlur: () => {
+              const next = Math.max(0, Math.min(23, Number(draftWinEnd) || 0))
+              if (next !== (state.config.idlePool?.windowEndHour ?? 6)) {
+                void saveConfig({ idlePool: { windowEndHour: next } })
+              }
+            },
           })))),
     h('div', { className: 'bt-pr-card' },
       h('div', { className: 'bt-pr-label' }, t('Queue a low-priority task')),
@@ -489,16 +560,28 @@ export function ProactivePane({ paneLeft, roster, actions }) {
         h('div', { className: 'bt-pr-field' },
           h('label', { className: 'bt-pr-label' }, t('Quiet start (hour)')),
           h('input', {
-            type: 'number', className: 'bt-pr-input', min: 0, max: 23,
-            value: state.config.notificationPolicy?.quietHoursStart ?? 23,
-            onChange: event => saveConfig({ notificationPolicy: { quietHoursStart: Number(event.target.value) || 0 } }),
+            type: 'number', className: 'bt-pr-input', min: 0, max: 23, disabled: readOnly,
+            value: draftQuietStart,
+            onChange: event => setDraftQuietStart(event.target.value),
+            onBlur: () => {
+              const next = Math.max(0, Math.min(23, Number(draftQuietStart) || 0))
+              if (next !== (state.config.notificationPolicy?.quietHoursStart ?? 23)) {
+                void saveConfig({ notificationPolicy: { quietHoursStart: next } })
+              }
+            },
           })),
         h('div', { className: 'bt-pr-field' },
           h('label', { className: 'bt-pr-label' }, t('Quiet end (hour)')),
           h('input', {
-            type: 'number', className: 'bt-pr-input', min: 0, max: 23,
-            value: state.config.notificationPolicy?.quietHoursEnd ?? 8,
-            onChange: event => saveConfig({ notificationPolicy: { quietHoursEnd: Number(event.target.value) || 0 } }),
+            type: 'number', className: 'bt-pr-input', min: 0, max: 23, disabled: readOnly,
+            value: draftQuietEnd,
+            onChange: event => setDraftQuietEnd(event.target.value),
+            onBlur: () => {
+              const next = Math.max(0, Math.min(23, Number(draftQuietEnd) || 0))
+              if (next !== (state.config.notificationPolicy?.quietHoursEnd ?? 8)) {
+                void saveConfig({ notificationPolicy: { quietHoursEnd: next } })
+              }
+            },
           })))),
     h('div', { className: 'bt-pr-card' },
       h('div', { className: 'bt-pr-label' }, t('Role model routing (temporary workers & background checks)')),
@@ -517,9 +600,23 @@ export function ProactivePane({ paneLeft, roster, actions }) {
         h('span', null, t('Auto-schedule 15-day self-maintenance report')),
         h(Switch, {
           label: t('Auto-schedule 15-day self-maintenance report'),
+          disabled: readOnly,
           on: state.config.selfMaintenance?.enabled === true,
           onChange: next => saveConfig({ selfMaintenance: { enabled: next } }),
-        }))))
+        })),
+      h('div', { className: 'bt-pr-field' },
+        h('label', { className: 'bt-pr-label' }, t('Repository path (optional)')),
+        h('div', { className: 'bt-pr-actions' },
+          h('input', {
+            type: 'text', className: 'bt-pr-input', disabled: readOnly,
+            value: draftRepoDir,
+            placeholder: t('Leave blank to use current runtime folder'),
+            onChange: event => setDraftRepoDir(event.target.value),
+          }),
+          h('button', {
+            type: 'button', className: 'bt-pr-secondary', disabled: isWorking,
+            onClick: () => saveConfig({ selfMaintenance: { repoDir: draftRepoDir.trim() || null } }),
+          }, t('Save path'))))))
 
   return h('div', { className: 'bt-pane bt-pr-pane', style: { left: paneLeft } },
     h('div', { className: 'bt-pr-page', ref: paneRef, tabIndex: -1, role: 'region', 'aria-label': t('Proactive') },
@@ -584,6 +681,7 @@ export const PROACTIVE_CSS = `
 .bt-pr-check-btn[aria-pressed=true]{border-color:var(--bt-accent);background:color-mix(in srgb,var(--bt-accent) 12%,var(--bt-card));color:var(--bt-ink);font-weight:600}
 .bt-pr-row-end{display:flex;justify-content:flex-end;gap:8px}
 .bt-pr-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bt-pr-actions .bt-pr-input{flex:1 1 200px;min-width:0}
 .bt-pr-primary,.bt-pr-secondary,.bt-pr-ghost{border-radius:10px;font-family:inherit;font-size:13px;font-weight:500;line-height:18px;padding:7px 14px;cursor:pointer;white-space:nowrap;border:1px solid transparent}
 .bt-pr-primary{background:var(--bt-accent);color:var(--bt-accent-ink)}
 .bt-pr-primary:disabled,.bt-pr-secondary:disabled,.bt-pr-ghost:disabled{opacity:.55;cursor:default}

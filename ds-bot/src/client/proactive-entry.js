@@ -15,16 +15,18 @@ export function ProactiveIcon({ size = 16 }) {
     h('path', { d: 'M10 10l4.6-4.6' }))
 }
 
-export function ProactiveEntry({ open, rail, actions }) {
+export function ProactiveEntry({ open, rail, showLabel = false, actions }) {
   const label = t('Proactive')
   const toggle = () => (open ? actions.closeProactive?.() : actions.openProactive?.())
   return h('button', {
     type: 'button',
-    className: 'bt-round bt-pr-trigger',
+    className: showLabel ? 'bt-pa-btn bt-pr-trigger' : 'bt-round bt-pr-trigger',
     'aria-label': label,
     title: label,
     'aria-current': open ? 'page' : undefined,
     'data-rail': rail || undefined,
     onClick: toggle,
-  }, h(ProactiveIcon, { size: 16 }))
+  },
+  h(ProactiveIcon, { size: showLabel ? 14 : 16 }),
+  showLabel ? h('span', { className: 'bt-pa-label' }, label) : null)
 }

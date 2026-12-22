@@ -177,6 +177,47 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
     }
   }, [])
 
+  const applyOpenedTree = useCallback((nextTree, preferSynthesis = false) => {
+    setTree(nextTree)
+    setSelectedIds([])
+    setExcludingId(null)
+    setExcludeReason('')
+    setUserNote('')
+    const activeNodeId = nextTree.activeNodeId && nextTree.nodes?.[nextTree.activeNodeId]
+      ? nextTree.activeNodeId
+      : nextTree.rootId
+    const directBatches = childBatchesFor(nextTree, activeNodeId)
+    if (directBatches.length > 0) {
+      setActiveParentIds(directBatches[0].parentIds)
+    } else if (nextTree.batches && Object.keys(nextTree.batches).length > 0) {
+      const rootBatch = nextTree.batches[parentKeyOf([nextTree.rootId])]
+      setActiveParentIds(rootBatch?.parentIds ?? [nextTree.rootId])
+    } else {
+      setActiveParentIds([nextTree.rootId])
+    }
+    if (nextTree.synthesis) {
+      syncSynthDraft(nextTree.synthesis)
+      setViewMode(preferSynthesis ? 'synthesis' : 'tree')
+    } else {
+      setViewMode('tree')
+    }
+    setTab('explore')
+  }, [])
+
+  const handleOpenTree = useCallback(async (treeId, preferSynthesis = false) => {
+    setError('')
+    setNotice('')
+    setBusy('open')
+    try {
+      const res = await call('envisager-tree', { treeId })
+      if (res?.tree) applyOpenedTree(res.tree, preferSynthesis)
+    } catch (err) {
+      setError(err?.message || t('Could not open this wish tree'))
+    } finally {
+      setBusy('')
+    }
+  }, [applyOpenedTree])
+
   useEffect(() => {
     void refreshState()
     paneRef.current?.focus?.()
@@ -184,7 +225,7 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
 
   useEffect(() => {
     if (initialTreeId) void handleOpenTree(initialTreeId)
-  }, [initialTreeId])
+  }, [initialTreeId, handleOpenTree])
 
   // Escape closes the overlay unless a nested dialog or input is handling it.
   useEffect(() => {
@@ -210,47 +251,6 @@ export function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null 
       ...prev,
       trees: [summary, ...prev.trees.filter(entry => entry.id !== summary.id)],
     }))
-  }
-
-  const applyOpenedTree = (nextTree, preferSynthesis = false) => {
-    setTree(nextTree)
-    setSelectedIds([])
-    setExcludingId(null)
-    setExcludeReason('')
-    setUserNote('')
-    const activeNodeId = nextTree.activeNodeId && nextTree.nodes?.[nextTree.activeNodeId]
-      ? nextTree.activeNodeId
-      : nextTree.rootId
-    const directBatches = childBatchesFor(nextTree, activeNodeId)
-    if (directBatches.length > 0) {
-      setActiveParentIds(directBatches[0].parentIds)
-    } else if (nextTree.batches && Object.keys(nextTree.batches).length > 0) {
-      const rootBatch = nextTree.batches[parentKeyOf([nextTree.rootId])]
-      setActiveParentIds(rootBatch?.parentIds ?? [nextTree.rootId])
-    } else {
-      setActiveParentIds([nextTree.rootId])
-    }
-    if (nextTree.synthesis) {
-      syncSynthDraft(nextTree.synthesis)
-      setViewMode(preferSynthesis ? 'synthesis' : 'tree')
-    } else {
-      setViewMode('tree')
-    }
-    setTab('explore')
-  }
-
-  const handleOpenTree = async (treeId, preferSynthesis = false) => {
-    setError('')
-    setNotice('')
-    setBusy('open')
-    try {
-      const res = await call('envisager-tree', { treeId })
-      if (res?.tree) applyOpenedTree(res.tree, preferSynthesis)
-    } catch (err) {
-      setError(err?.message || t('Could not open this wish tree'))
-    } finally {
-      setBusy('')
-    }
   }
 
   const handleModelChange = async (nextRef) => {

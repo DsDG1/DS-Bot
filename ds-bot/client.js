@@ -4465,7 +4465,13 @@ var init_zh = __esm({
       "Check historical bugs": "复查历史 Bug",
       "Refresh docs / Wiki": "更新文档 / Wiki",
       "Spot dead code": "排查废弃代码",
-      "Explore alternatives": "探索备选方案"
+      "Explore alternatives": "探索备选方案",
+      "Open Proactive": "打开主动巡检",
+      "Personal assistant": "个人助手",
+      "Auto-inspect this project periodically": "定期自动巡检此项目",
+      "Repository path (optional)": "仓库路径（可选）",
+      "Leave blank to use current runtime folder": "留空则使用当前运行目录",
+      "Save path": "保存路径"
     };
     Object.assign(ZH, PROACTIVE_ZH);
   }
@@ -9571,7 +9577,13 @@ var init_ja = __esm({
       "Check historical bugs": "Check historical bugs",
       "Refresh docs / Wiki": "Refresh docs / Wiki",
       "Spot dead code": "Spot dead code",
-      "Explore alternatives": "Explore alternatives"
+      "Explore alternatives": "Explore alternatives",
+      "Open Proactive": "Open Proactive",
+      "Personal assistant": "Personal assistant",
+      "Auto-inspect this project periodically": "Auto-inspect this project periodically",
+      "Repository path (optional)": "Repository path (optional)",
+      "Leave blank to use current runtime folder": "Leave blank to use current runtime folder",
+      "Save path": "Save path"
     };
     Object.assign(JA, PROACTIVE_JA);
   }
@@ -14585,7 +14597,13 @@ var init_ko = __esm({
       "Check historical bugs": "Check historical bugs",
       "Refresh docs / Wiki": "Refresh docs / Wiki",
       "Spot dead code": "Spot dead code",
-      "Explore alternatives": "Explore alternatives"
+      "Explore alternatives": "Explore alternatives",
+      "Open Proactive": "Open Proactive",
+      "Personal assistant": "Personal assistant",
+      "Auto-inspect this project periodically": "Auto-inspect this project periodically",
+      "Repository path (optional)": "Repository path (optional)",
+      "Leave blank to use current runtime folder": "Leave blank to use current runtime folder",
+      "Save path": "Save path"
     };
     Object.assign(KO, PROACTIVE_KO);
   }
@@ -19599,7 +19617,13 @@ var init_es = __esm({
       "Check historical bugs": "Check historical bugs",
       "Refresh docs / Wiki": "Refresh docs / Wiki",
       "Spot dead code": "Spot dead code",
-      "Explore alternatives": "Explore alternatives"
+      "Explore alternatives": "Explore alternatives",
+      "Open Proactive": "Open Proactive",
+      "Personal assistant": "Personal assistant",
+      "Auto-inspect this project periodically": "Auto-inspect this project periodically",
+      "Repository path (optional)": "Repository path (optional)",
+      "Leave blank to use current runtime folder": "Leave blank to use current runtime folder",
+      "Save path": "Save path"
     };
     Object.assign(ES, PROACTIVE_ES);
   }
@@ -24568,7 +24592,13 @@ var init_fr = __esm({
       "Check historical bugs": "Check historical bugs",
       "Refresh docs / Wiki": "Refresh docs / Wiki",
       "Spot dead code": "Spot dead code",
-      "Explore alternatives": "Explore alternatives"
+      "Explore alternatives": "Explore alternatives",
+      "Open Proactive": "Open Proactive",
+      "Personal assistant": "Personal assistant",
+      "Auto-inspect this project periodically": "Auto-inspect this project periodically",
+      "Repository path (optional)": "Repository path (optional)",
+      "Leave blank to use current runtime folder": "Leave blank to use current runtime folder",
+      "Save path": "Save path"
     };
     Object.assign(FR, PROACTIVE_FR);
   }
@@ -29582,7 +29612,13 @@ var init_de = __esm({
       "Check historical bugs": "Check historical bugs",
       "Refresh docs / Wiki": "Refresh docs / Wiki",
       "Spot dead code": "Spot dead code",
-      "Explore alternatives": "Explore alternatives"
+      "Explore alternatives": "Explore alternatives",
+      "Open Proactive": "Open Proactive",
+      "Personal assistant": "Personal assistant",
+      "Auto-inspect this project periodically": "Auto-inspect this project periodically",
+      "Repository path (optional)": "Repository path (optional)",
+      "Leave blank to use current runtime folder": "Leave blank to use current runtime folder",
+      "Save path": "Save path"
     };
     Object.assign(DE, PROACTIVE_DE);
   }
@@ -85693,18 +85729,23 @@ function EnvisagerIcon({ size = 16 }) {
     (0, import_react68.createElement)("path", { d: "M7 17h6" })
   );
 }
-function EnvisagerEntry({ open, rail, actions }) {
+function EnvisagerEntry({ open, rail, showLabel = false, actions }) {
   const label = t("Envisager");
   const toggle = () => open ? actions.closeEnvisager?.() : actions.openEnvisager?.();
-  return (0, import_react68.createElement)("button", {
-    type: "button",
-    className: "bt-round bt-ev-trigger",
-    "aria-label": label,
-    title: label,
-    "aria-current": open ? "page" : void 0,
-    "data-rail": rail || void 0,
-    onClick: toggle
-  }, (0, import_react68.createElement)(EnvisagerIcon, { size: 16 }));
+  return (0, import_react68.createElement)(
+    "button",
+    {
+      type: "button",
+      className: showLabel ? "bt-pa-btn bt-ev-trigger" : "bt-round bt-ev-trigger",
+      "aria-label": label,
+      title: label,
+      "aria-current": open ? "page" : void 0,
+      "data-rail": rail || void 0,
+      onClick: toggle
+    },
+    (0, import_react68.createElement)(EnvisagerIcon, { size: showLabel ? 14 : 16 }),
+    showLabel ? (0, import_react68.createElement)("span", { className: "bt-pa-label" }, label) : null
+  );
 }
 
 // src/client/wiki-entry.js
@@ -85729,18 +85770,24 @@ function WikiIcon({ size = 16 }) {
     (0, import_react69.createElement)("path", { d: "M10 5.2v11.6" })
   );
 }
-function WikiEntry({ open, rail, actions }) {
+function WikiEntry({ open, rail, showLabel = false, actions }) {
   const label = t("Living Wiki");
+  const shortLabel = t("Wiki");
   const toggle = () => open ? actions.closeWiki?.() : actions.openWiki?.();
-  return (0, import_react69.createElement)("button", {
-    type: "button",
-    className: "bt-round bt-wk-trigger",
-    "aria-label": label,
-    title: label,
-    "aria-current": open ? "page" : void 0,
-    "data-rail": rail || void 0,
-    onClick: toggle
-  }, (0, import_react69.createElement)(WikiIcon, { size: 16 }));
+  return (0, import_react69.createElement)(
+    "button",
+    {
+      type: "button",
+      className: showLabel ? "bt-pa-btn bt-wk-trigger" : "bt-round bt-wk-trigger",
+      "aria-label": label,
+      title: label,
+      "aria-current": open ? "page" : void 0,
+      "data-rail": rail || void 0,
+      onClick: toggle
+    },
+    (0, import_react69.createElement)(WikiIcon, { size: showLabel ? 14 : 16 }),
+    showLabel ? (0, import_react69.createElement)("span", { className: "bt-pa-label" }, shortLabel) : null
+  );
 }
 
 // src/client/proactive-entry.js
@@ -85765,18 +85812,23 @@ function ProactiveIcon({ size = 16 }) {
     (0, import_react70.createElement)("path", { d: "M10 10l4.6-4.6" })
   );
 }
-function ProactiveEntry({ open, rail, actions }) {
+function ProactiveEntry({ open, rail, showLabel = false, actions }) {
   const label = t("Proactive");
   const toggle = () => open ? actions.closeProactive?.() : actions.openProactive?.();
-  return (0, import_react70.createElement)("button", {
-    type: "button",
-    className: "bt-round bt-pr-trigger",
-    "aria-label": label,
-    title: label,
-    "aria-current": open ? "page" : void 0,
-    "data-rail": rail || void 0,
-    onClick: toggle
-  }, (0, import_react70.createElement)(ProactiveIcon, { size: 16 }));
+  return (0, import_react70.createElement)(
+    "button",
+    {
+      type: "button",
+      className: showLabel ? "bt-pa-btn bt-pr-trigger" : "bt-round bt-pr-trigger",
+      "aria-label": label,
+      title: label,
+      "aria-current": open ? "page" : void 0,
+      "data-rail": rail || void 0,
+      onClick: toggle
+    },
+    (0, import_react70.createElement)(ProactiveIcon, { size: showLabel ? 14 : 16 }),
+    showLabel ? (0, import_react70.createElement)("span", { className: "bt-pa-label" }, label) : null
+  );
 }
 
 // src/client/bot-status.js
@@ -87424,9 +87476,6 @@ function TeamSidebar(props) {
     (0, import_react72.createElement)(UpdateButton, { useUpdate: props.useUpdate, actions }),
     (0, import_react72.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("Search"), title: t("Search"), onClick: () => actions.openPalette() }, (0, import_react72.createElement)(SearchIcon)),
     (0, import_react72.createElement)(InboxEntry, { roster, open: inboxOpen, actions: rowActions }),
-    (0, import_react72.createElement)(EnvisagerEntry, { open: envisagerOpen, actions: rowActions }),
-    (0, import_react72.createElement)(WikiEntry, { open: wikiOpen, actions: rowActions }),
-    (0, import_react72.createElement)(ProactiveEntry, { open: proactiveOpen, actions: rowActions }),
     (0, import_react72.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("New…"), title: t("New…"), onClick: () => actions.openNewChat("new") }, (0, import_react72.createElement)(PlusIcon)),
     (0, import_react72.createElement)("button", { type: "button", className: "bt-round bt-side-collapse", "aria-label": t("Collapse sidebar"), title: t("Collapse sidebar"), onClick: onToggle }, (0, import_react72.createElement)(SidebarIcon))
   ) : (0, import_react72.createElement)(
@@ -87470,6 +87519,13 @@ function TeamSidebar(props) {
     "div",
     { className: wideContent ? "bt-side" : "bt-side bt-rail", onKeyDown: typeToSearch },
     top,
+    wideContent ? (0, import_react72.createElement)(
+      "div",
+      { className: "bt-pa-bar", role: "navigation", "aria-label": t("Personal assistant") },
+      (0, import_react72.createElement)(EnvisagerEntry, { open: envisagerOpen, showLabel: true, actions: rowActions }),
+      (0, import_react72.createElement)(WikiEntry, { open: wikiOpen, showLabel: true, actions: rowActions }),
+      (0, import_react72.createElement)(ProactiveEntry, { open: proactiveOpen, showLabel: true, actions: rowActions })
+    ) : null,
     wideContent && roster.readOnly ? (0, import_react72.createElement)("div", { className: "bt-hint bt-read-only", role: "status" }, hostText(roster.readOnly)) : null,
     (0, import_react72.createElement)(
       "div",
@@ -88086,6 +88142,12 @@ var SIDEBAR_CSS = `
 .bt-confirm-go:disabled{opacity:.6;cursor:default}
 .bt-side-top .bt-brand{cursor:default;padding-left:6px}
 .bt-side-top .bt-brand:hover{background:none}
+.bt-pa-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0 2px 6px;flex:none}
+.bt-pa-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;height:28px;padding:0 6px;border:1px solid var(--bt-line);border-radius:10px;background:transparent;color:var(--bt-ink-2);font:inherit;font-size:12px;line-height:16px;font-weight:500;cursor:pointer;transition:background-color .12s ease,color .12s ease}
+.bt-pa-btn:hover{background:var(--bt-hover);color:var(--bt-ink)}
+.bt-pa-btn[aria-current=page]{background:var(--bt-active);border-color:var(--bt-accent);color:var(--bt-ink)}
+.bt-pa-btn svg{flex:none;width:14px;height:14px}
+.bt-pa-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-brand .bt-mark{flex:none}
 .bt-pin{flex:none;display:inline-flex;color:var(--bt-ink-3)}
 .bt-rail .bt-row{position:relative}
@@ -119371,7 +119433,8 @@ var TAGS = {
   model: "No model",
   paused: "Paused",
   "room-paused": "Paused",
-  learning: "Proposal"
+  learning: "Proposal",
+  proactive: "Proactive"
 };
 var inboxTag = (item) => TAGS[item?.kind] ?? "Alert";
 function inboxSummary(item, t2, nameOf2 = () => void 0) {
@@ -119548,37 +119611,7 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
       setLoadingState(false);
     }
   }, []);
-  (0, import_react133.useEffect)(() => {
-    void refreshState();
-    paneRef.current?.focus?.();
-  }, [refreshState]);
-  (0, import_react133.useEffect)(() => {
-    if (initialTreeId) void handleOpenTree(initialTreeId);
-  }, [initialTreeId]);
-  (0, import_react133.useEffect)(() => {
-    const onKey = (event) => {
-      if (event.defaultPrevented || event.key !== "Escape") return;
-      if (deleteTarget) return;
-      if (excludingId) {
-        event.preventDefault();
-        setExcludingId(null);
-        setExcludeReason("");
-        return;
-      }
-      event.preventDefault();
-      actions.closeEnvisager?.();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [actions, deleteTarget, excludingId]);
-  const mergeTreeSummary = (summary) => {
-    if (!summary?.id) return;
-    setEvState((prev) => ({
-      ...prev,
-      trees: [summary, ...prev.trees.filter((entry) => entry.id !== summary.id)]
-    }));
-  };
-  const applyOpenedTree = (nextTree, preferSynthesis = false) => {
+  const applyOpenedTree = (0, import_react133.useCallback)((nextTree, preferSynthesis = false) => {
     setTree(nextTree);
     setSelectedIds([]);
     setExcludingId(null);
@@ -119601,8 +119634,8 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
       setViewMode("tree");
     }
     setTab("explore");
-  };
-  const handleOpenTree = async (treeId, preferSynthesis = false) => {
+  }, []);
+  const handleOpenTree = (0, import_react133.useCallback)(async (treeId, preferSynthesis = false) => {
     setError("");
     setNotice("");
     setBusy("open");
@@ -119614,6 +119647,36 @@ function EnvisagerPane({ paneLeft, roster, actions, initialTreeId = null }) {
     } finally {
       setBusy("");
     }
+  }, [applyOpenedTree]);
+  (0, import_react133.useEffect)(() => {
+    void refreshState();
+    paneRef.current?.focus?.();
+  }, [refreshState]);
+  (0, import_react133.useEffect)(() => {
+    if (initialTreeId) void handleOpenTree(initialTreeId);
+  }, [initialTreeId, handleOpenTree]);
+  (0, import_react133.useEffect)(() => {
+    const onKey = (event) => {
+      if (event.defaultPrevented || event.key !== "Escape") return;
+      if (deleteTarget) return;
+      if (excludingId) {
+        event.preventDefault();
+        setExcludingId(null);
+        setExcludeReason("");
+        return;
+      }
+      event.preventDefault();
+      actions.closeEnvisager?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [actions, deleteTarget, excludingId]);
+  const mergeTreeSummary = (summary) => {
+    if (!summary?.id) return;
+    setEvState((prev) => ({
+      ...prev,
+      trees: [summary, ...prev.trees.filter((entry) => entry.id !== summary.id)]
+    }));
   };
   const handleModelChange = async (nextRef) => {
     setError("");
@@ -121545,6 +121608,16 @@ var WIKI_CSS = `
 // src/client/proactive.js
 var import_react135 = require("react");
 init_i18n();
+var LANGUAGE_NAME2 = {
+  en: "English",
+  zh: "Simplified Chinese",
+  "zh-tw": "Traditional Chinese",
+  ja: "Japanese",
+  ko: "Korean",
+  es: "Spanish",
+  fr: "French",
+  de: "German"
+};
 var NOTIF_MODES = [
   { value: "quiet", label: "Quiet (critical only)" },
   { value: "daily", label: "Daily digest" },
@@ -121611,19 +121684,38 @@ function ProactivePane({ paneLeft, roster, actions }) {
   const [idleKind, setIdleKind] = (0, import_react135.useState)("tests");
   const [idleTitle, setIdleTitle] = (0, import_react135.useState)("");
   const [idlePrompt, setIdlePrompt] = (0, import_react135.useState)("");
+  const [draftQuietStart, setDraftQuietStart] = (0, import_react135.useState)("23");
+  const [draftQuietEnd, setDraftQuietEnd] = (0, import_react135.useState)("8");
+  const [draftTokenLimit, setDraftTokenLimit] = (0, import_react135.useState)("500000");
+  const [draftWinStart, setDraftWinStart] = (0, import_react135.useState)("1");
+  const [draftWinEnd, setDraftWinEnd] = (0, import_react135.useState)("6");
+  const [draftRepoDir, setDraftRepoDir] = (0, import_react135.useState)("");
   const paneRef = (0, import_react135.useRef)(null);
+  const readOnly = Boolean(roster?.readOnly);
+  const activeLang = LANGUAGE_NAME2[language?.()] ?? void 0;
+  const syncDrafts = (0, import_react135.useCallback)((cfg) => {
+    if (!cfg) return;
+    setDraftQuietStart(String(cfg.notificationPolicy?.quietHoursStart ?? 23));
+    setDraftQuietEnd(String(cfg.notificationPolicy?.quietHoursEnd ?? 8));
+    setDraftTokenLimit(String(cfg.idlePool?.dailyTokenLimit ?? 5e5));
+    setDraftWinStart(String(cfg.idlePool?.windowStartHour ?? 1));
+    setDraftWinEnd(String(cfg.idlePool?.windowEndHour ?? 6));
+    setDraftRepoDir(String(cfg.selfMaintenance?.repoDir ?? ""));
+  }, []);
   const refreshState = (0, import_react135.useCallback)(async () => {
     try {
       const data = await call("proactive-state");
       if (data && typeof data === "object") {
+        const nextCfg = data.config ?? state.config;
         setState({
-          config: data.config ?? state.config,
+          config: nextCfg,
           findings: Array.isArray(data.findings) ? data.findings : [],
           idleTasks: Array.isArray(data.idleTasks) ? data.idleTasks : [],
           todayTokens: Number(data.todayTokens) || 0,
           projects: Array.isArray(data.projects) ? data.projects : [],
           availableModels: Array.isArray(data.availableModels) ? data.availableModels : []
         });
+        syncDrafts(nextCfg);
         if (!inspectProjId && data.projects?.[0]?.id) {
           setInspectProjId(data.projects[0].id);
           setOutsiderProjId(data.projects[0].id);
@@ -121634,7 +121726,7 @@ function ProactivePane({ paneLeft, roster, actions }) {
     } finally {
       setLoading(false);
     }
-  }, [inspectProjId]);
+  }, [inspectProjId, syncDrafts]);
   (0, import_react135.useEffect)(() => {
     void refreshState();
     paneRef.current?.focus?.();
@@ -121653,7 +121745,10 @@ function ProactivePane({ paneLeft, roster, actions }) {
     setBusy("config");
     try {
       const res = await call("proactive-config", patch);
-      if (res?.config) setState((prev) => ({ ...prev, config: res.config }));
+      if (res?.config) {
+        setState((prev) => ({ ...prev, config: res.config }));
+        syncDrafts(res.config);
+      }
       setNotice(t("Policy updated."));
     } catch (err) {
       setError(err?.message || t("Could not update policy"));
@@ -121670,7 +121765,7 @@ function ProactivePane({ paneLeft, roster, actions }) {
     setNotice("");
     setBusy("inspect");
     try {
-      const res = await call("proactive-inspect", { projectId: inspectProjId, checks: inspectChecks });
+      const res = await call("proactive-inspect", { projectId: inspectProjId, checks: inspectChecks, ...activeLang ? { language: activeLang } : {} });
       await refreshState();
       if (res?.quiet) setNotice(t("All quiet — nothing urgent found."));
       else {
@@ -121696,7 +121791,8 @@ function ProactivePane({ paneLeft, roster, actions }) {
       await call("proactive-outsider", {
         projectId: outsiderProjId || void 0,
         persona,
-        targetHint: outsiderHint.trim()
+        targetHint: outsiderHint.trim(),
+        ...activeLang ? { language: activeLang } : {}
       });
       await refreshState();
       setNotice(t("Outsider review added as hypotheses to review."));
@@ -121712,7 +121808,7 @@ function ProactivePane({ paneLeft, roster, actions }) {
     setNotice("");
     setBusy(`act:${id}`);
     try {
-      const res = await call("proactive-finding-act", { id, action });
+      const res = await call("proactive-finding-act", { id, action, ...activeLang ? { language: activeLang } : {} });
       if (Array.isArray(res?.findings)) setState((prev) => ({ ...prev, findings: res.findings }));
       if (action === "expand" && res?.treeId) {
         actions.openEnvisager?.(res.treeId);
@@ -121776,7 +121872,7 @@ function ProactivePane({ paneLeft, roster, actions }) {
     setNotice("");
     setBusy(`idle-run:${taskId ?? "next"}`);
     try {
-      const res = await call("proactive-idle-run", { force: true, taskId });
+      const res = await call("proactive-idle-run", { force: true, taskId, ...activeLang ? { language: activeLang } : {} });
       await refreshState();
       if (res?.ran) setNotice(t("Idle task finished — result added to Feed."));
       else setNotice(t("Idle task skipped: {reason}", { reason: res?.reason ?? "unknown" }));
@@ -121833,7 +121929,7 @@ function ProactivePane({ paneLeft, roster, actions }) {
     return out;
   }, [state.availableModels, roster?.models]);
   const openFindings = state.findings.filter((item) => item.status === "open");
-  const isWorking = busy !== "";
+  const isWorking = busy !== "" || readOnly;
   const toggleCheck = (id) => {
     setInspectChecks((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
   };
@@ -121900,6 +121996,25 @@ function ProactivePane({ paneLeft, roster, actions }) {
         "div",
         { className: "bt-pr-stack" },
         (0, import_react135.createElement)(SelectMenu, { value: inspectProjId, onChange: setInspectProjId, options: projectOnlyOptions, label: t("Project") }),
+        (0, import_react135.createElement)(
+          "div",
+          { className: "bt-pr-switch-row" },
+          (0, import_react135.createElement)("span", null, t("Auto-inspect this project periodically")),
+          (0, import_react135.createElement)(Switch, {
+            label: t("Auto-inspect this project periodically"),
+            disabled: isWorking,
+            on: state.config.inspectionsByProject?.[inspectProjId]?.enabled === true,
+            onChange: (next) => saveConfig({
+              inspectionsByProject: {
+                [inspectProjId]: {
+                  ...state.config.inspectionsByProject?.[inspectProjId] ?? { intervalHours: 24 },
+                  enabled: next,
+                  checks: inspectChecks
+                }
+              }
+            })
+          })
+        ),
         (0, import_react135.createElement)(
           "div",
           { className: "bt-pr-checks" },
@@ -122011,8 +122126,15 @@ function ProactivePane({ paneLeft, roster, actions }) {
             type: "number",
             className: "bt-pr-input",
             min: 0,
-            value: state.config.idlePool?.dailyTokenLimit ?? 5e5,
-            onChange: (event) => saveConfig({ idlePool: { dailyTokenLimit: Number(event.target.value) || 0 } })
+            disabled: readOnly,
+            value: draftTokenLimit,
+            onChange: (event) => setDraftTokenLimit(event.target.value),
+            onBlur: () => {
+              const next = Math.max(0, Number(draftTokenLimit) || 0);
+              if (next !== (state.config.idlePool?.dailyTokenLimit ?? 5e5)) {
+                void saveConfig({ idlePool: { dailyTokenLimit: next } });
+              }
+            }
           })
         ),
         (0, import_react135.createElement)(
@@ -122024,8 +122146,15 @@ function ProactivePane({ paneLeft, roster, actions }) {
             className: "bt-pr-input",
             min: 0,
             max: 23,
-            value: state.config.idlePool?.windowStartHour ?? 1,
-            onChange: (event) => saveConfig({ idlePool: { windowStartHour: Number(event.target.value) || 0 } })
+            disabled: readOnly,
+            value: draftWinStart,
+            onChange: (event) => setDraftWinStart(event.target.value),
+            onBlur: () => {
+              const next = Math.max(0, Math.min(23, Number(draftWinStart) || 0));
+              if (next !== (state.config.idlePool?.windowStartHour ?? 1)) {
+                void saveConfig({ idlePool: { windowStartHour: next } });
+              }
+            }
           })
         ),
         (0, import_react135.createElement)(
@@ -122037,8 +122166,15 @@ function ProactivePane({ paneLeft, roster, actions }) {
             className: "bt-pr-input",
             min: 0,
             max: 23,
-            value: state.config.idlePool?.windowEndHour ?? 6,
-            onChange: (event) => saveConfig({ idlePool: { windowEndHour: Number(event.target.value) || 0 } })
+            disabled: readOnly,
+            value: draftWinEnd,
+            onChange: (event) => setDraftWinEnd(event.target.value),
+            onBlur: () => {
+              const next = Math.max(0, Math.min(23, Number(draftWinEnd) || 0));
+              if (next !== (state.config.idlePool?.windowEndHour ?? 6)) {
+                void saveConfig({ idlePool: { windowEndHour: next } });
+              }
+            }
           })
         )
       )
@@ -122125,8 +122261,15 @@ function ProactivePane({ paneLeft, roster, actions }) {
             className: "bt-pr-input",
             min: 0,
             max: 23,
-            value: state.config.notificationPolicy?.quietHoursStart ?? 23,
-            onChange: (event) => saveConfig({ notificationPolicy: { quietHoursStart: Number(event.target.value) || 0 } })
+            disabled: readOnly,
+            value: draftQuietStart,
+            onChange: (event) => setDraftQuietStart(event.target.value),
+            onBlur: () => {
+              const next = Math.max(0, Math.min(23, Number(draftQuietStart) || 0));
+              if (next !== (state.config.notificationPolicy?.quietHoursStart ?? 23)) {
+                void saveConfig({ notificationPolicy: { quietHoursStart: next } });
+              }
+            }
           })
         ),
         (0, import_react135.createElement)(
@@ -122138,8 +122281,15 @@ function ProactivePane({ paneLeft, roster, actions }) {
             className: "bt-pr-input",
             min: 0,
             max: 23,
-            value: state.config.notificationPolicy?.quietHoursEnd ?? 8,
-            onChange: (event) => saveConfig({ notificationPolicy: { quietHoursEnd: Number(event.target.value) || 0 } })
+            disabled: readOnly,
+            value: draftQuietEnd,
+            onChange: (event) => setDraftQuietEnd(event.target.value),
+            onBlur: () => {
+              const next = Math.max(0, Math.min(23, Number(draftQuietEnd) || 0));
+              if (next !== (state.config.notificationPolicy?.quietHoursEnd ?? 8)) {
+                void saveConfig({ notificationPolicy: { quietHoursEnd: next } });
+              }
+            }
           })
         )
       )
@@ -122174,9 +122324,33 @@ function ProactivePane({ paneLeft, roster, actions }) {
         (0, import_react135.createElement)("span", null, t("Auto-schedule 15-day self-maintenance report")),
         (0, import_react135.createElement)(Switch, {
           label: t("Auto-schedule 15-day self-maintenance report"),
+          disabled: readOnly,
           on: state.config.selfMaintenance?.enabled === true,
           onChange: (next) => saveConfig({ selfMaintenance: { enabled: next } })
         })
+      ),
+      (0, import_react135.createElement)(
+        "div",
+        { className: "bt-pr-field" },
+        (0, import_react135.createElement)("label", { className: "bt-pr-label" }, t("Repository path (optional)")),
+        (0, import_react135.createElement)(
+          "div",
+          { className: "bt-pr-actions" },
+          (0, import_react135.createElement)("input", {
+            type: "text",
+            className: "bt-pr-input",
+            disabled: readOnly,
+            value: draftRepoDir,
+            placeholder: t("Leave blank to use current runtime folder"),
+            onChange: (event) => setDraftRepoDir(event.target.value)
+          }),
+          (0, import_react135.createElement)("button", {
+            type: "button",
+            className: "bt-pr-secondary",
+            disabled: isWorking,
+            onClick: () => saveConfig({ selfMaintenance: { repoDir: draftRepoDir.trim() || null } })
+          }, t("Save path"))
+        )
       )
     )
   );
@@ -122263,6 +122437,7 @@ var PROACTIVE_CSS = `
 .bt-pr-check-btn[aria-pressed=true]{border-color:var(--bt-accent);background:color-mix(in srgb,var(--bt-accent) 12%,var(--bt-card));color:var(--bt-ink);font-weight:600}
 .bt-pr-row-end{display:flex;justify-content:flex-end;gap:8px}
 .bt-pr-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bt-pr-actions .bt-pr-input{flex:1 1 200px;min-width:0}
 .bt-pr-primary,.bt-pr-secondary,.bt-pr-ghost{border-radius:10px;font-family:inherit;font-size:13px;font-weight:500;line-height:18px;padding:7px 14px;cursor:pointer;white-space:nowrap;border:1px solid transparent}
 .bt-pr-primary{background:var(--bt-accent);color:var(--bt-accent-ink)}
 .bt-pr-primary:disabled,.bt-pr-secondary:disabled,.bt-pr-ghost:disabled{opacity:.55;cursor:default}
@@ -122489,6 +122664,8 @@ function ItemBody({ item, bot, payload, locked, summary, roster, actions, hooks,
       return payload ? (0, import_react136.createElement)(ProposalCard, { proposal: payload, actions, onFailure: () => {
       }, onResolved: () => {
       } }) : openFallback();
+    case "proactive":
+      return compact2("Open Proactive", open, { primary: false });
     default:
       return openFallback();
   }
@@ -122525,7 +122702,7 @@ function TriageCard({ item, bot, room: room2, livePayload, generation, leavePhas
   const scrub = locked && SCRUB_ON_LOCK.has(item.kind);
   const frozenMinHeight = scrub && heightRef.current > 0 ? `${heightRef.current}px` : void 0;
   const shownOutcome = outcome ?? DEFAULT_OUTCOME;
-  const showOpenLink = !locked && !isInboxOnlySecret(roster, item) && livePayload !== null;
+  const showOpenLink = !locked && !isInboxOnlySecret(roster, item) && item.kind !== "proactive" && livePayload !== null;
   return (0, import_react136.createElement)(
     "div",
     {
