@@ -1,10 +1,14 @@
 // Centralized project registry stored strictly under <home>/projects/index.json.
 // Never writes files inside any project's source repository directory.
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { mkdir, unlink } from 'node:fs/promises'
 import { basename, join, resolve, sep } from 'node:path'
-import { replaceFile, writeFileFlushed } from './files.js'
+import {
+  clipText as clip,
+  createWriteQueue,
+  isPrivateBot,
+  readJsonSync,
+  writeJsonAtomic,
+} from './local-store.js'
 
 const RISK_POLICIES = new Set(['low-auto', 'balanced', 'strict'])
 const MAX_PROJECTS = 100
@@ -12,14 +16,12 @@ const MAX_NAME_CHARS = 80
 const MAX_VISION_CHARS = 500
 const badRequest = (message, code = 'bot/invalid') => Object.assign(new Error(message), { code })
 const notFound = (message, code = 'bot/not-found') => Object.assign(new Error(message), { code })
-const clip = (text, max) => String(text ?? '').trim().slice(0, max)
-const isPrivateBot = bot => bot?.private === true || Boolean(bot?.keptPrivate)
 const makeProjectId = () => `proj-${randomUUID().replace(/-/g, '').slice(0, 12)}`
 
 function normalizeDir(raw) {
   if (typeof raw !== 'string') return undefined
   const trimmed = raw.trim()
-  if (!trimmed) return undefined
+  if (!trimmed || trimmed.length > 4096 || trimmed.includes('\0')) return undefined
   return resolve(trimmed)
 }
 
@@ -31,25 +33,8 @@ function isWithinDir(target, root) {
 }
 
 function readProjectsSync(filePath) {
-  try {
-    const raw = readFileSync(filePath, 'utf8')
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed?.projects) ? parsed.projects : []
-  } catch {
-    return []
-  }
-}
-
-async function writeJsonAtomic(filePath, dirPath, value) {
-  await mkdir(dirPath, { recursive: true })
-  const tempPath = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
-  try {
-    await writeFileFlushed(tempPath, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-    await replaceFile(tempPath, filePath)
-  } catch (error) {
-    await unlink(tempPath).catch(() => {})
-    throw error
-  }
+  const parsed = readJsonSync(filePath, { projects: [] })
+  return Array.isArray(parsed?.projects) ? parsed.projects : []
 }
 
 export function projectRoutes(rt) {
@@ -100,17 +85,11 @@ export function install(rt) {
   const rootDir = join(rt.home, 'projects')
   const indexPath = join(rootDir, 'index.json')
   let cache = null
-  let writeChain = Promise.resolve()
+  const serialized = createWriteQueue()
 
   const ensureLoaded = () => {
     if (cache === null) cache = readProjectsSync(indexPath)
     return cache
-  }
-
-  const serialized = (fn) => {
-    const next = writeChain.then(fn, fn)
-    writeChain = next.catch(() => {})
-    return next
   }
 
   const save = async (list) => {

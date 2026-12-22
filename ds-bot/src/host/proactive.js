@@ -3,14 +3,20 @@
 // Stored cleanly under <home>/proactive/ without modifying state.json or source repos.
 import { execFile as execFileCb } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { mkdir, readFile, unlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { stableCacheKey } from './cache-key.js'
 import { collectProjectContext, persistentMainBotId, resolveScope } from './envisager-context.js'
-import { replaceFile, writeFileFlushed } from './files.js'
 import { isLocalAgentRoute } from './local-agents/engines.js'
+import {
+  clipText as clip,
+  createWriteQueue,
+  parseJsonObject,
+  readJson,
+  readJsonSync,
+  readTextPrefix,
+  writeJsonAtomic,
+} from './local-store.js'
 import { assembleLlmStream } from './models.js'
 import {
   DEFAULT_CONFIG,
@@ -39,56 +45,8 @@ const PERSONA_PROMPTS = {
 
 const badRequest = (message, code = 'bot/invalid') => Object.assign(new Error(message), { code })
 const notFound = (message, code = 'bot/not-found') => Object.assign(new Error(message), { code })
-const clip = (text, max) => String(text ?? '').trim().slice(0, max)
 const makeId = prefix => `${prefix}-${randomUUID().replace(/-/g, '').slice(0, 12)}`
-
-function readJsonSync(filePath, fallback) {
-  try {
-    const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
-    return parsed !== null && typeof parsed === 'object' ? parsed : fallback
-  } catch {
-    return fallback
-  }
-}
-
-async function readJson(filePath, fallback) {
-  try {
-    const parsed = JSON.parse(await readFile(filePath, 'utf8'))
-    return parsed !== null && typeof parsed === 'object' ? parsed : fallback
-  } catch {
-    return fallback
-  }
-}
-
-async function writeJsonAtomic(filePath, dirPath, value) {
-  await mkdir(dirPath, { recursive: true })
-  const tempPath = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
-  try {
-    await writeFileFlushed(tempPath, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-    await replaceFile(tempPath, filePath)
-  } catch (error) {
-    await unlink(tempPath).catch(() => {})
-    throw error
-  }
-}
-
-function parseJsonObject(raw) {
-  const text = String(raw ?? '').trim()
-  const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/i.exec(text)?.[1]
-  for (const candidate of [text, fenced]) {
-    if (candidate === undefined) continue
-    const start = candidate.indexOf('{')
-    const end = candidate.lastIndexOf('}')
-    if (start === -1 || end < start) continue
-    try {
-      const parsed = JSON.parse(candidate.slice(start, end + 1))
-      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
-    } catch {
-      // try next
-    }
-  }
-  return undefined
-}
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 export function proactiveRoutes(rt) {
   const requireReady = async () => { await rt.load() }
@@ -215,13 +173,11 @@ export function install(rt) {
 
   let configCache = null
   let findingsCache = null
-  let writeChain = Promise.resolve()
-
-  const serialized = (fn) => {
-    const next = writeChain.then(fn, fn)
-    writeChain = next.catch(() => {})
-    return next
-  }
+  const serialized = createWriteQueue()
+  let idleInFlight = null
+  let maintenanceInFlight = null
+  let tickInFlight = false
+  const inspectionsInFlight = new Set()
 
   const getConfigSync = () => {
     if (configCache === null) {
@@ -365,11 +321,12 @@ export function install(rt) {
     }
   }
 
-  async function proactiveSetConfig(patch = {}) {
+  async function proactiveSetConfig(rawPatch = {}) {
+    const patch = isRecord(rawPatch) ? rawPatch : {}
     const updated = await serialized(async () => {
       const prev = getConfigSync()
       const mergedRoleModels = { ...prev.roleModels }
-      if (patch.roleModels && typeof patch.roleModels === 'object') {
+      if (isRecord(patch.roleModels)) {
         for (const slot of ROLE_SLOTS) {
           if (Object.hasOwn(patch.roleModels, slot)) {
             const val = patch.roleModels[slot]
@@ -383,20 +340,29 @@ export function install(rt) {
           }
         }
       }
+      const inspectionsByProject = { ...prev.inspectionsByProject }
+      if (isRecord(patch.inspectionsByProject)) {
+        for (const [projectId, cfg] of Object.entries(patch.inspectionsByProject)) {
+          if (projectId === '__proto__' || projectId === 'constructor' || projectId === 'prototype') continue
+          if (cfg === null) {
+            delete inspectionsByProject[projectId]
+          } else if (isRecord(cfg)) {
+            inspectionsByProject[projectId] = { ...inspectionsByProject[projectId], ...cfg }
+          }
+        }
+      }
       const next = {
-        notificationPolicy: patch.notificationPolicy
+        notificationPolicy: isRecord(patch.notificationPolicy)
           ? { ...prev.notificationPolicy, ...patch.notificationPolicy }
           : prev.notificationPolicy,
         roleModels: mergedRoleModels,
-        idlePool: patch.idlePool
+        idlePool: isRecord(patch.idlePool)
           ? { ...prev.idlePool, ...patch.idlePool }
           : prev.idlePool,
-        selfMaintenance: patch.selfMaintenance
+        selfMaintenance: isRecord(patch.selfMaintenance)
           ? { ...prev.selfMaintenance, ...patch.selfMaintenance }
           : prev.selfMaintenance,
-        inspectionsByProject: patch.inspectionsByProject
-          ? { ...prev.inspectionsByProject, ...patch.inspectionsByProject }
-          : prev.inspectionsByProject,
+        inspectionsByProject,
       }
       return saveConfig(next)
     })
@@ -408,61 +374,68 @@ export function install(rt) {
     const proj = rt.projectGet?.(projectId)
     if (!proj) throw notFound('Select a registered project first')
     const safeChecks = Array.isArray(checks) && checks.length > 0
-      ? checks.filter(item => INSPECTION_CHECKS.includes(item))
+      ? [...new Set(checks.filter(item => INSPECTION_CHECKS.includes(item)))]
       : [...INSPECTION_CHECKS]
-    const exclusions = typeof rt.wikiNegativeList === 'function' ? await rt.wikiNegativeList() : []
-    const scope = resolveScope(rt, { kind: 'project', projectId: proj.id })
-    const context = await collectProjectContext(rt, scope, exclusions)
+    if (safeChecks.length === 0) throw badRequest('Choose at least one valid inspection check')
+    if (inspectionsInFlight.has(proj.id)) throw badRequest('A project inspection is already running')
+    inspectionsInFlight.add(proj.id)
+    try {
+      const exclusions = typeof rt.wikiNegativeList === 'function' ? await rt.wikiNegativeList() : []
+      const scope = resolveScope(rt, { kind: 'project', projectId: proj.id })
+      const context = await collectProjectContext(rt, scope, exclusions)
 
-    const system = [
-      'You are a quiet-first proactive project inspector.',
-      'Only report REAL, high-signal issues or genuinely valuable opportunities discovered from the provided context.',
-      'Most projects are fine most of the time: prefer {"hasFindings":false} over noise or nitpicks.',
-      'Output ONE raw JSON object only:',
-      '{"hasFindings":false}',
-      'OR:',
-      '{"hasFindings":true,"findings":[{"kind":"inspection"|"opportunity","severity":"info"|"warn"|"critical","title":"...","summary":"...","details":"..."}]}',
-      ...(language ? [`Write text fields in ${language}.`] : []),
-    ].join('\n')
-    const user = `Project: ${proj.name}\nChecks: ${safeChecks.join(', ')}\n\nContext:\n${context}`
-    const { raw, modelRef } = await callAuxText('inspector', system, user, `inspect:${proj.id}`)
-    const parsed = parseJsonObject(raw) ?? parseJsonObject(stripReasoning(raw))
+      const system = [
+        'You are a quiet-first proactive project inspector.',
+        'Only report REAL, high-signal issues or genuinely valuable opportunities discovered from the provided context.',
+        'Most projects are fine most of the time: prefer {"hasFindings":false} over noise or nitpicks.',
+        'Output ONE raw JSON object only:',
+        '{"hasFindings":false}',
+        'OR:',
+        '{"hasFindings":true,"findings":[{"kind":"inspection"|"opportunity","severity":"info"|"warn"|"critical","title":"...","summary":"...","details":"..."}]}',
+        ...(language ? [`Write text fields in ${language}.`] : []),
+      ].join('\n')
+      const user = `Project: ${proj.name}\nChecks: ${safeChecks.join(', ')}\n\nContext:\n${context}`
+      const { raw, modelRef } = await callAuxText('inspector', system, user, `inspect:${proj.id}`)
+      const parsed = parseJsonObject(raw) ?? parseJsonObject(stripReasoning(raw))
 
-    await serialized(async () => {
-      const cfg = getConfigSync()
-      const existing = cfg.inspectionsByProject[proj.id] ?? { enabled: false, checks: safeChecks, intervalHours: 24 }
-      await saveConfig({
-        ...cfg,
-        inspectionsByProject: {
-          ...cfg.inspectionsByProject,
-          [proj.id]: { ...existing, checks: safeChecks, lastRunAt: Date.now() },
-        },
+      await serialized(async () => {
+        const cfg = getConfigSync()
+        const existing = cfg.inspectionsByProject[proj.id] ?? { enabled: false, checks: safeChecks, intervalHours: 24 }
+        await saveConfig({
+          ...cfg,
+          inspectionsByProject: {
+            ...cfg.inspectionsByProject,
+            [proj.id]: { ...existing, checks: safeChecks, lastRunAt: Date.now() },
+          },
+        })
       })
-    })
 
-    if (!parsed || parsed.hasFindings !== true || !Array.isArray(parsed.findings) || parsed.findings.length === 0) {
-      return { quiet: true, added: [], modelRef }
+      if (!parsed || parsed.hasFindings !== true || !Array.isArray(parsed.findings) || parsed.findings.length === 0) {
+        return { quiet: true, added: [], modelRef }
+      }
+
+      const now = Date.now()
+      const added = parsed.findings
+        .filter(item => item && typeof item === 'object' && clip(item.title, 100))
+        .slice(0, 5)
+        .map(item => ({
+          id: makeId('find'),
+          projectId: proj.id,
+          projectName: proj.name,
+          kind: item.kind === 'opportunity' ? 'opportunity' : 'inspection',
+          severity: item.severity === 'critical' || item.severity === 'warn' ? item.severity : 'info',
+          title: clip(item.title, 100),
+          summary: clip(item.summary ?? '', 260),
+          details: clip(item.details ?? '', 1_200),
+          status: 'open',
+          createdAt: now,
+        }))
+      if (added.length === 0) return { quiet: true, added: [], modelRef }
+      await pushFindings(added)
+      return { quiet: false, added, modelRef }
+    } finally {
+      inspectionsInFlight.delete(proj.id)
     }
-
-    const now = Date.now()
-    const added = parsed.findings
-      .filter(item => item && typeof item === 'object' && clip(item.title, 100))
-      .slice(0, 5)
-      .map(item => ({
-        id: makeId('find'),
-        projectId: proj.id,
-        projectName: proj.name,
-        kind: item.kind === 'opportunity' ? 'opportunity' : 'inspection',
-        severity: item.severity === 'critical' || item.severity === 'warn' ? item.severity : 'info',
-        title: clip(item.title, 100),
-        summary: clip(item.summary ?? '', 260),
-        details: clip(item.details ?? '', 1_200),
-        status: 'open',
-        createdAt: now,
-      }))
-    if (added.length === 0) return { quiet: true, added: [], modelRef }
-    await pushFindings(added)
-    return { quiet: false, added, modelRef }
   }
 
   async function proactiveRunOutsider({ projectId, persona = 'first-time-user', targetHint = '', language } = {}) {
@@ -470,10 +443,12 @@ export function install(rt) {
     // Deliberate ZERO-HISTORY isolation: do NOT load Living Wiki, memory, decisions, or git log.
     let readmeSurface = ''
     if (proj?.rootDir) {
-      const rawReadme = await readFile(join(proj.rootDir, 'README.md'), 'utf8').catch(() => '')
+      const rawReadme = await readTextPrefix(join(proj.rootDir, 'README.md'), 1_200 * 4 + 16)
       if (rawReadme.trim()) readmeSurface = clip(rawReadme, 1_200)
     }
-    const personaDesc = PERSONA_PROMPTS[persona] ?? clip(persona, 300)
+    const personaValue = typeof persona === 'string' && persona.trim() !== '' ? persona.trim() : 'first-time-user'
+    const personaDesc = PERSONA_PROMPTS[personaValue] ?? clip(personaValue, 300)
+    const hint = clip(targetHint, 400)
     const system = [
       'You are an outsider reviewer with ZERO knowledge of this project\'s history or internal decisions.',
       `Adopt this persona: ${personaDesc}`,
@@ -486,7 +461,7 @@ export function install(rt) {
 
     const parts = []
     if (proj) parts.push(`Product name: ${proj.name}`)
-    if (targetHint.trim()) parts.push(`What I am trying to do: ${clip(targetHint, 400)}`)
+    if (hint) parts.push(`What I am trying to do: ${hint}`)
     if (readmeSurface) parts.push(`Public README excerpt:\n${readmeSurface}`)
     if (parts.length === 0) throw badRequest('Select a project or describe what the outsider should try')
 
@@ -497,10 +472,10 @@ export function install(rt) {
       ...(proj ? { projectId: proj.id, projectName: proj.name } : {}),
       kind: 'outsider',
       severity: 'info',
-      title: clip(parsed?.title || `Outsider review (${persona})`, 100),
+      title: clip(parsed?.title || `Outsider review (${personaValue})`, 100),
       summary: clip(parsed?.summary || 'Simulated outsider hypotheses (verify with real users).', 260),
       details: clip(parsed?.details || raw, 1_600),
-      persona,
+      persona: personaValue,
       hypothesis: true,
       status: 'open',
       createdAt: Date.now(),
@@ -511,8 +486,9 @@ export function install(rt) {
 
   async function proactiveActFinding({ id, action, language } = {}) {
     const targetId = String(id ?? '').trim()
-    const finding = getFindingsSync().find(item => item.id === targetId)
-    if (!finding) throw notFound('Finding not found')
+    const current = getFindingsSync().find(item => item.id === targetId)
+    if (!current) throw notFound('Finding not found')
+    const finding = { ...current }
 
     let treeId
     if (action === 'exclude') {
@@ -542,9 +518,16 @@ export function install(rt) {
     }
 
     finding.updatedAt = Date.now()
-    const saved = await serialized(() => saveFindings(getFindingsSync().map(item => (item.id === finding.id ? finding : item))))
+    let finalFinding = finding
+    const saved = await serialized(() => {
+      const fresh = getFindingsSync()
+      const index = fresh.findIndex(item => item.id === finding.id)
+      if (index === -1) throw notFound('Finding not found')
+      finalFinding = { ...fresh[index], status: finding.status, updatedAt: finding.updatedAt, ...(treeId ? { treeId } : {}) }
+      return saveFindings(fresh.map(item => (item.id === finalFinding.id ? finalFinding : item)))
+    })
     rt.inboxChanged?.()
-    return { finding, findings: saved, ...(treeId ? { treeId } : {}) }
+    return { finding: finalFinding, findings: saved, ...(treeId ? { treeId } : {}) }
   }
 
   async function proactiveDeleteFinding(id) {
@@ -595,9 +578,11 @@ export function install(rt) {
   async function proactiveIdleAdd({ projectId, title, kind = 'tests', prompt = '' } = {}) {
     const cleanTitle = clip(title, 100)
     if (!cleanTitle) throw badRequest('Provide a title for the idle task')
+    const cleanProjectId = typeof projectId === 'string' ? projectId.trim() : ''
+    if (cleanProjectId && !rt.projectGet?.(cleanProjectId)) throw notFound('Unknown project')
     const task = {
       id: makeId('idle'),
-      ...(projectId ? { projectId } : {}),
+      ...(cleanProjectId ? { projectId: cleanProjectId } : {}),
       kind: clip(kind, 40) || 'tests',
       title: cleanTitle,
       prompt: clip(prompt, 1_200),
@@ -614,139 +599,203 @@ export function install(rt) {
 
   async function proactiveIdleRemove(id) {
     const target = String(id ?? '').trim()
+    if (!target) throw badRequest('Missing idle task ID')
     const tasks = await serialized(async () => {
       const list = await readIdleTasks()
+      if (list.some(item => item?.id === target && item.status === 'running')) {
+        throw badRequest('Wait for the running idle task to finish before removing it')
+      }
       return saveIdleTasks(list.filter(item => item.id !== target))
     })
     return { idleTasks: tasks }
   }
 
+  async function updateIdleTask(id, patch) {
+    return serialized(async () => {
+      const list = await readIdleTasks()
+      const index = list.findIndex(item => item?.id === id)
+      if (index === -1) return { found: false, idleTasks: list }
+      const task = { ...list[index], ...patch }
+      list[index] = task
+      return { found: true, task, idleTasks: await saveIdleTasks(list) }
+    })
+  }
+
   async function proactiveIdleRun({ force = false, taskId, language } = {}) {
-    const cfg = getConfigSync()
-    const tokens = await todayTokensUsed()
-    const gate = canRunIdleTask(cfg.idlePool, tokens, new Date(), { force })
-    if (!gate.allowed) return { ran: false, reason: gate.reason, todayTokens: tokens }
+    if (idleInFlight !== null) return { ran: false, reason: 'busy', todayTokens: await todayTokensUsed() }
+    const run = (async () => {
+      const cfg = getConfigSync()
+      const tokens = await todayTokensUsed()
+      const gate = canRunIdleTask(cfg.idlePool, tokens, new Date(), { force })
+      if (!gate.allowed) return { ran: false, reason: gate.reason, todayTokens: tokens }
 
-    const tasks = await readIdleTasks()
-    const task = taskId
-      ? tasks.find(item => item.id === taskId && item.status === 'queued')
-      : tasks.find(item => item.status === 'queued')
-    if (!task) return { ran: false, reason: 'empty-queue', todayTokens: tokens }
+      const claimed = await serialized(async () => {
+        const tasks = await readIdleTasks()
+        const now = Date.now()
+        const staleBefore = now - MODEL_TIMEOUT_MS - 60_000
+        let staleChanged = false
+        for (const item of tasks) {
+          if (item?.status === 'running' && (!Number.isFinite(item.startedAt) || item.startedAt < staleBefore)) {
+            item.status = 'queued'
+            item.error = 'interrupted'
+            delete item.startedAt
+            staleChanged = true
+          }
+        }
+        const wanted = typeof taskId === 'string' && taskId.trim() !== '' ? taskId.trim() : undefined
+        const index = wanted
+          ? tasks.findIndex(item => item?.id === wanted && item.status === 'queued')
+          : tasks.findIndex(item => item?.status === 'queued')
+        if (index === -1) {
+          return { task: undefined, idleTasks: staleChanged ? await saveIdleTasks(tasks) : tasks }
+        }
+        const task = {
+          ...tasks[index],
+          status: 'running',
+          startedAt: now,
+          attempts: (Number(tasks[index].attempts) || 0) + 1,
+        }
+        delete task.error
+        tasks[index] = task
+        return { task, idleTasks: await saveIdleTasks(tasks) }
+      })
+      if (claimed.task === undefined) return { ran: false, reason: 'empty-queue', todayTokens: tokens }
+      const task = claimed.task
 
-    let context = ''
-    let proj
-    if (task.projectId) {
-      proj = rt.projectGet?.(task.projectId)
-      if (proj) {
-        const exclusions = typeof rt.wikiNegativeList === 'function' ? await rt.wikiNegativeList() : []
-        context = await collectProjectContext(rt, resolveScope(rt, { kind: 'project', projectId: proj.id }), exclusions)
+      let proj
+      try {
+        let context = ''
+        if (task.projectId) {
+          proj = rt.projectGet?.(task.projectId)
+          if (proj) {
+            const exclusions = typeof rt.wikiNegativeList === 'function' ? await rt.wikiNegativeList() : []
+            context = await collectProjectContext(rt, resolveScope(rt, { kind: 'project', projectId: proj.id }), exclusions)
+          }
+        }
+        const system = [
+          'You are running a low-priority read-only background task from the idle pool.',
+          'Provide a concise, actionable note the user can review later.',
+          ...(language ? [`Write in ${language}.`] : []),
+        ].join('\n')
+        const user = `Task (${task.kind}): ${task.title}\n${task.prompt || ''}${context ? `\n\nContext:\n${context}` : ''}`
+        const { raw } = await callAuxText('researcher', system, user, `idle:${task.id}`)
+        const finished = await updateIdleTask(task.id, {
+          status: 'done',
+          finishedAt: Date.now(),
+          resultSummary: clip(raw, 400),
+        })
+        const finalTask = finished.found ? finished.task : { ...task, status: 'done' }
+
+        const finding = {
+          id: makeId('find'),
+          ...(proj ? { projectId: proj.id, projectName: proj.name } : {}),
+          kind: 'idle',
+          severity: 'info',
+          title: `Idle task: ${task.title}`,
+          summary: clip(raw, 260),
+          details: clip(raw, 1_600),
+          status: 'open',
+          createdAt: Date.now(),
+        }
+        await pushFindings([finding])
+        return { ran: true, task: finalTask, finding, idleTasks: finished.idleTasks }
+      } catch (error) {
+        const message = clip(error?.message ?? 'failed', 200)
+        const failed = await updateIdleTask(task.id, { status: 'failed', error: message, finishedAt: Date.now() })
+        const finalTask = failed.found ? failed.task : { ...task, status: 'failed', error: message }
+        return { ran: false, reason: 'error', error: message, task: finalTask, idleTasks: failed.idleTasks }
       }
-    }
-
+    })()
+    idleInFlight = run
     try {
-      const system = [
-        'You are running a low-priority read-only background task from the idle pool.',
-        'Provide a concise, actionable note the user can review later.',
-        ...(language ? [`Write in ${language}.`] : []),
-      ].join('\n')
-      const user = `Task (${task.kind}): ${task.title}\n${task.prompt || ''}${context ? `\n\nContext:\n${context}` : ''}`
-      const { raw } = await callAuxText('researcher', system, user, `idle:${task.id}`)
-      task.status = 'done'
-      task.finishedAt = Date.now()
-      task.resultSummary = clip(raw, 400)
-      await serialized(() => saveIdleTasks(tasks))
-
-      const finding = {
-        id: makeId('find'),
-        ...(proj ? { projectId: proj.id, projectName: proj.name } : {}),
-        kind: 'idle',
-        severity: 'info',
-        title: `Idle task: ${task.title}`,
-        summary: clip(raw, 260),
-        details: clip(raw, 1_600),
-        status: 'open',
-        createdAt: Date.now(),
-      }
-      await pushFindings([finding])
-      return { ran: true, task, finding, idleTasks: tasks }
-    } catch (error) {
-      task.status = 'failed'
-      task.error = clip(error?.message ?? 'failed', 200)
-      task.finishedAt = Date.now()
-      await serialized(() => saveIdleTasks(tasks))
-      return { ran: false, reason: 'error', error: task.error, task, idleTasks: tasks }
+      return await run
+    } finally {
+      if (idleInFlight === run) idleInFlight = null
     }
   }
 
   async function proactiveRunSelfMaintenance({ repoDir, fetchUpstream = false } = {}) {
-    // Strictly read-only: NEVER checks out branches, edits files, or restarts Docker.
-    const cfg = getConfigSync()
-    const targetDir = resolve(repoDir || cfg.selfMaintenance.repoDir || process.cwd())
-    const runGit = async (args) => {
-      const { stdout } = await execFile('git', args, { cwd: targetDir, timeout: GIT_TIMEOUT_MS, maxBuffer: 256 * 1024, windowsHide: true })
-      return String(stdout ?? '').trim()
-    }
-
-    let gitRoot
-    try {
-      gitRoot = await runGit(['rev-parse', '--show-toplevel'])
-    } catch (error) {
-      throw badRequest(`Not a git repository: ${targetDir} (${error.message})`)
-    }
-
-    let fetchStatus = 'skipped'
-    if (fetchUpstream) {
-      try {
-        await execFile('git', ['fetch', 'origin'], { cwd: gitRoot, timeout: 15_000, windowsHide: true })
-        fetchStatus = 'ok'
-      } catch (error) {
-        fetchStatus = `failed: ${clip(error?.message ?? 'fetch error', 120)}`
+    if (maintenanceInFlight !== null) throw badRequest('A self-maintenance check is already running')
+    const run = (async () => {
+      // Strictly read-only: NEVER checks out branches, edits files, or restarts Docker.
+      const cfg = getConfigSync()
+      const requestedDir = typeof repoDir === 'string' && repoDir.trim() !== '' ? repoDir.trim() : cfg.selfMaintenance.repoDir
+      const targetDir = resolve(requestedDir || process.cwd())
+      const runGit = async (args) => {
+        const { stdout } = await execFile('git', args, { cwd: targetDir, timeout: GIT_TIMEOUT_MS, maxBuffer: 256 * 1024, windowsHide: true })
+        return String(stdout ?? '').trim()
       }
-    }
 
-    let upstreamLog = ''
-    let aheadSource = 'HEAD..origin/main'
-    try {
-      upstreamLog = await runGit(['log', '--oneline', '-n', '30', 'HEAD..origin/main'])
-    } catch {
-      aheadSource = 'recent HEAD'
-      upstreamLog = await runGit(['log', '--oneline', '-n', '15']).catch(() => '')
-    }
-    const commitLines = upstreamLog ? upstreamLog.split('\n').filter(Boolean) : []
-    const customDoc = await readFile(join(gitRoot, 'CUSTOMIZATION.md'), 'utf8').catch(() => '')
-    const customExcerpt = customDoc ? clip(customDoc, 1_200) : 'No CUSTOMIZATION.md found.'
+      let gitRoot
+      try {
+        gitRoot = await runGit(['rev-parse', '--show-toplevel'])
+      } catch (error) {
+        throw badRequest(`Not a git repository: ${targetDir} (${error.message})`)
+      }
 
-    const summary = commitLines.length > 0 && aheadSource === 'HEAD..origin/main'
-      ? `Found ${commitLines.length} upstream commit(s) to review against local customizations.`
-      : `Repository checked read-only (fetch: ${fetchStatus}). Local customizations documented.`
-    const details = [
-      `Repository: ${gitRoot}`,
-      `Fetch status: ${fetchStatus}`,
-      `Log source: ${aheadSource} (${commitLines.length} commit(s))`,
-      commitLines.length > 0 ? `\nCommits:\n${commitLines.join('\n')}` : '\nNo new upstream commits found.',
-      `\nCUSTOMIZATION.md excerpt:\n${customExcerpt}`,
-      '\nSafety note: No files, branches, or running containers were modified.',
-    ].join('\n')
+      let fetchStatus = 'skipped'
+      if (fetchUpstream) {
+        try {
+          await execFile('git', ['fetch', 'origin'], { cwd: gitRoot, timeout: 15_000, windowsHide: true })
+          fetchStatus = 'ok'
+        } catch (error) {
+          fetchStatus = `failed: ${clip(error?.message ?? 'fetch error', 120)}`
+        }
+      }
 
-    const finding = {
-      id: makeId('find'),
-      kind: 'maintenance',
-      severity: 'info',
-      title: `Self-maintenance report (${new Date().toISOString().slice(0, 10)})`,
-      summary,
-      details,
-      status: 'open',
-      createdAt: Date.now(),
-    }
-    await serialized(async () => {
-      const latest = getConfigSync()
-      await saveConfig({
-        ...latest,
-        selfMaintenance: { ...latest.selfMaintenance, lastRunAt: Date.now() },
+      let upstreamLog = ''
+      let aheadSource = 'HEAD..origin/main'
+      try {
+        upstreamLog = await runGit(['log', '--oneline', '-n', '30', 'HEAD..origin/main'])
+      } catch {
+        aheadSource = 'recent HEAD'
+        upstreamLog = await runGit(['log', '--oneline', '-n', '15']).catch(() => '')
+      }
+      const commitLines = upstreamLog ? upstreamLog.split('\n').filter(Boolean) : []
+      const customDoc = await readTextPrefix(join(gitRoot, 'CUSTOMIZATION.md'), 1_200 * 4 + 16)
+      const customExcerpt = customDoc.trim() ? clip(customDoc, 1_200) : 'No CUSTOMIZATION.md found.'
+
+      const summary = commitLines.length > 0 && aheadSource === 'HEAD..origin/main'
+        ? `Found ${commitLines.length} upstream commit(s) to review against local customizations.`
+        : `Repository checked read-only (fetch: ${fetchStatus}). Local customizations documented.`
+      const safetyNote = fetchStatus === 'ok'
+        ? 'Safety note: No files, branches, or running containers were modified (git fetch updated remote-tracking refs only).'
+        : 'Safety note: No files, branches, or running containers were modified.'
+      const details = [
+        `Repository: ${gitRoot}`,
+        `Fetch status: ${fetchStatus}`,
+        `Log source: ${aheadSource} (${commitLines.length} commit(s))`,
+        commitLines.length > 0 ? `\nCommits:\n${commitLines.join('\n')}` : '\nNo new upstream commits found.',
+        `\nCUSTOMIZATION.md excerpt:\n${customExcerpt}`,
+        `\n${safetyNote}`,
+      ].join('\n')
+
+      const finding = {
+        id: makeId('find'),
+        kind: 'maintenance',
+        severity: 'info',
+        title: `Self-maintenance report (${new Date().toISOString().slice(0, 10)})`,
+        summary,
+        details,
+        status: 'open',
+        createdAt: Date.now(),
+      }
+      await serialized(async () => {
+        const latest = getConfigSync()
+        await saveConfig({
+          ...latest,
+          selfMaintenance: { ...latest.selfMaintenance, lastRunAt: Date.now() },
+        })
       })
-    })
-    await pushFindings([finding])
-    return { finding, commitCount: commitLines.length, fetchStatus }
+      await pushFindings([finding])
+      return { finding, commitCount: commitLines.length, fetchStatus }
+    })()
+    maintenanceInFlight = run
+    try {
+      return await run
+    } finally {
+      if (maintenanceInFlight === run) maintenanceInFlight = null
+    }
   }
 
   // Register custom Inbox source so surfaced proactive items respect throttling live.
@@ -774,28 +823,30 @@ export function install(rt) {
   let timer
   if (timerMs > 0) {
     timer = setInterval(() => {
-      if (rt.readOnly?.() !== undefined) return
-      void proactiveIdleRun({ force: false }).catch(() => {})
-      const cfg = getConfigSync()
-      const maint = cfg.selfMaintenance
-      if (maint.enabled) {
-        const intervalMs = (maint.intervalDays || 15) * 24 * 60 * 60_000
-        if (!maint.lastRunAt || Date.now() - maint.lastRunAt >= intervalMs) {
-          void proactiveRunSelfMaintenance({ fetchUpstream: false }).catch(() => {})
-        }
-      }
-      const dueInspections = Object.entries(cfg.inspectionsByProject ?? {}).filter(([, entry]) => {
-        if (entry?.enabled !== true) return false
-        const intervalMs = (entry.intervalHours || 24) * 3_600_000
-        return !entry.lastRunAt || Date.now() - entry.lastRunAt >= intervalMs
-      })
-      if (dueInspections.length > 0) {
-        void (async () => {
-          for (const [projectId, entry] of dueInspections) {
+      if (tickInFlight || rt.readOnly?.() !== undefined) return
+      tickInFlight = true
+      void (async () => {
+        try {
+          await proactiveIdleRun({ force: false }).catch(() => {})
+          const cfg = getConfigSync()
+          const now = Date.now()
+          const maint = cfg.selfMaintenance
+          if (maint.enabled) {
+            const intervalMs = (maint.intervalDays || 15) * 24 * 60 * 60_000
+            if (!maint.lastRunAt || now - maint.lastRunAt >= intervalMs) {
+              await proactiveRunSelfMaintenance({ fetchUpstream: false }).catch(() => {})
+            }
+          }
+          for (const [projectId, entry] of Object.entries(cfg.inspectionsByProject ?? {})) {
+            if (entry?.enabled !== true) continue
+            const intervalMs = (entry.intervalHours || 24) * 3_600_000
+            if (entry.lastRunAt && now - entry.lastRunAt < intervalMs) continue
             await proactiveRunInspection({ projectId, checks: entry.checks }).catch(() => {})
           }
-        })()
-      }
+        } finally {
+          tickInFlight = false
+        }
+      })()
     }, timerMs)
     timer.unref?.()
   }

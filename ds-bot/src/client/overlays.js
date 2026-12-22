@@ -249,7 +249,7 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
     ui.wiki === true && !ui.newChat && ui.inbox !== true && ui.envisager !== true ? h(OverlayBoundary, {
       name: 'wiki', reset: 'wiki',
       onDismiss: () => actions.closeWiki?.(), actions,
-    }, createPortal(h(WikiPane, { paneLeft: layout.column, actions }), document.body)) : null,
+    }, createPortal(h(WikiPane, { paneLeft: layout.column, roster, actions }), document.body)) : null,
     ui.proactive === true && !ui.newChat && ui.inbox !== true && ui.envisager !== true && ui.wiki !== true ? h(OverlayBoundary, {
       name: 'proactive', reset: 'proactive',
       onDismiss: () => actions.closeProactive?.(), actions,

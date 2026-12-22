@@ -7,12 +7,19 @@
 //   4. Archive the project room so the active sidebar stays clean
 //   5. Persist a structured wrap-up report under <home>/ephemeral/
 import { randomUUID } from 'node:crypto'
-import { appendFile, mkdir, readFile, unlink } from 'node:fs/promises'
+import { appendFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { stableCacheKey } from './cache-key.js'
 import { cleanupWorktree, createWorktree } from './ephemeral-worktree.js'
-import { replaceFile, writeFileFlushed } from './files.js'
 import { isLocalAgentRoute } from './local-agents/engines.js'
+import {
+  clipText as clip,
+  createWriteQueue,
+  isPrivateBot,
+  parseJsonObject,
+  readJson,
+  writeJsonAtomic,
+} from './local-store.js'
 import { assembleLlmStream } from './models.js'
 import { splitRef, stripReasoning } from './text.js'
 
@@ -25,64 +32,27 @@ const DEFAULT_RETRY_ATTEMPTS = 3
 
 const badRequest = (message, code = 'bot/invalid') => Object.assign(new Error(message), { code })
 const notFound = (message, code = 'room/not-found') => Object.assign(new Error(message), { code })
-const clip = (text, max) => String(text ?? '').trim().slice(0, max)
-const isPrivateBot = bot => bot?.private === true || Boolean(bot?.keptPrivate)
 const sleep = ms => (ms > 0 ? new Promise(resolve => setTimeout(resolve, ms)) : Promise.resolve())
 
-async function readJson(filePath, fallback) {
-  try {
-    const raw = await readFile(filePath, 'utf8')
-    const parsed = JSON.parse(raw)
-    return parsed !== null && typeof parsed === 'object' ? parsed : fallback
-  } catch {
-    return fallback
-  }
-}
-
-async function writeJsonAtomic(filePath, dirPath, value) {
-  await mkdir(dirPath, { recursive: true })
-  const tempPath = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
-  try {
-    await writeFileFlushed(tempPath, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-    await replaceFile(tempPath, filePath)
-  } catch (error) {
-    await unlink(tempPath).catch(() => {})
-    throw error
-  }
-}
-
 function parseDistillationJson(raw) {
-  const text = String(raw ?? '').trim()
-  const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/i.exec(text)?.[1]
-  for (const candidate of [text, fenced]) {
-    if (candidate === undefined) continue
-    const start = candidate.indexOf('{')
-    const end = candidate.lastIndexOf('}')
-    if (start === -1 || end < start) continue
-    try {
-      const obj = JSON.parse(candidate.slice(start, end + 1))
-      if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) continue
-      const summary = clip(obj.summary ?? '', 500)
-      const lessons = Array.isArray(obj.lessons)
-        ? obj.lessons.map(item => clip(item, 240)).filter(Boolean).slice(0, 10)
-        : []
-      const exclusions = Array.isArray(obj.exclusions)
-        ? obj.exclusions
-            .filter(item => item && typeof item === 'object')
-            .map(item => ({ label: clip(item.label ?? '', 140), reason: clip(item.reason ?? '', 240) }))
-            .filter(item => item.label !== '')
-            .slice(0, 8)
-        : []
-      const decisions = Array.isArray(obj.decisions)
-        ? obj.decisions.map(item => clip(item, 240)).filter(Boolean).slice(0, 6)
-        : []
-      if (!summary && lessons.length === 0 && decisions.length === 0 && exclusions.length === 0) continue
-      return { summary, lessons, decisions, exclusions }
-    } catch {
-      // try next candidate
-    }
-  }
-  return undefined
+  const obj = parseJsonObject(raw)
+  if (!obj) return undefined
+  const summary = clip(obj.summary ?? '', 500)
+  const lessons = Array.isArray(obj.lessons)
+    ? obj.lessons.map(item => clip(item, 240)).filter(Boolean).slice(0, 10)
+    : []
+  const exclusions = Array.isArray(obj.exclusions)
+    ? obj.exclusions
+        .filter(item => item && typeof item === 'object')
+        .map(item => ({ label: clip(item.label ?? '', 140), reason: clip(item.reason ?? '', 240) }))
+        .filter(item => item.label !== '')
+        .slice(0, 8)
+    : []
+  const decisions = Array.isArray(obj.decisions)
+    ? obj.decisions.map(item => clip(item, 240)).filter(Boolean).slice(0, 6)
+    : []
+  if (!summary && lessons.length === 0 && decisions.length === 0 && exclusions.length === 0) return undefined
+  return { summary, lessons, decisions, exclusions }
 }
 
 export function ephemeralRoutes(rt) {
@@ -134,12 +104,7 @@ export function install(rt) {
   const lessonsPath = join(rootDir, 'lessons.md')
   const wrapping = new Set()
 
-  let writeChain = Promise.resolve()
-  const serialized = (fn) => {
-    const next = writeChain.then(fn, fn)
-    writeChain = next.catch(() => {})
-    return next
-  }
+  const serialized = createWriteQueue()
 
   function isValidAuxRef(ref) {
     if (typeof ref !== 'string' || ref.trim() === '') return false

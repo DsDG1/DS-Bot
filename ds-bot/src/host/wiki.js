@@ -4,9 +4,16 @@
 // keeps byte-stable LLM prefix caching while strictly skipping private Bots.
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { appendFile, mkdir, readFile, unlink } from 'node:fs/promises'
+import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { replaceFile, writeFileFlushed } from './files.js'
+import {
+  createWriteQueue,
+  isPrivateBot,
+  readJson,
+  readJsonSync,
+  writeJsonAtomic,
+  writeTextAtomic,
+} from './local-store.js'
 
 export const WIKI_DOC_KEYS = Object.freeze(['vision', 'architecture', 'decisions', 'known-issues'])
 const DOC_LABELS = {
@@ -26,6 +33,7 @@ const MAX_PROJECT_PROMPT = 1_800
 const MAX_NEGATIVE_PROMPT = 800
 const MAX_EXCLUSION_LABEL = 160
 const MAX_EXCLUSION_REASON = 300
+const MAX_FROZEN_BLOCKS = 500
 
 const badRequest = (message, code = 'bot/invalid') => Object.assign(new Error(message), { code })
 const notFound = (message, code = 'bot/not-found') => Object.assign(new Error(message), { code })
@@ -34,7 +42,6 @@ const clip = (text, max) => {
   if (s.length <= max) return s
   return `${s.slice(0, Math.max(0, max - 1)).trimEnd()}…`
 }
-const isPrivateBot = bot => bot?.private === true || Boolean(bot?.keptPrivate)
 const makeId = prefix => `${prefix}-${randomUUID().replace(/-/g, '').slice(0, 12)}`
 
 function assertValidProjectId(projectId) {
@@ -54,36 +61,6 @@ function readTextSync(filePath) {
     return readFileSync(filePath, 'utf8')
   } catch {
     return ''
-  }
-}
-
-function readJsonSync(filePath, fallback) {
-  try {
-    const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
-    return parsed !== null && typeof parsed === 'object' ? parsed : fallback
-  } catch {
-    return fallback
-  }
-}
-
-async function readJson(filePath, fallback) {
-  try {
-    const parsed = JSON.parse(await readFile(filePath, 'utf8'))
-    return parsed !== null && typeof parsed === 'object' ? parsed : fallback
-  } catch {
-    return fallback
-  }
-}
-
-async function writeAtomic(filePath, dirPath, data) {
-  await mkdir(dirPath, { recursive: true })
-  const tempPath = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
-  try {
-    await writeFileFlushed(tempPath, data, 'utf8')
-    await replaceFile(tempPath, filePath)
-  } catch (error) {
-    await unlink(tempPath).catch(() => {})
-    throw error
   }
 }
 
@@ -200,13 +177,7 @@ export function install(rt) {
 
   const frozenBlocks = new Map()
   let negativeMigrated = false
-  let writeChain = Promise.resolve()
-
-  const serialized = (fn) => {
-    const next = writeChain.then(fn, fn)
-    writeChain = next.catch(() => {})
-    return next
-  }
+  const serialized = createWriteQueue()
 
   function docTarget(scope, projectId, docKey) {
     if (scope === 'personal') {
@@ -263,7 +234,7 @@ export function install(rt) {
       negativeMigrated = true
       const merged = mergeLegacyExclusions(items)
       if (merged.changed) {
-        await writeAtomic(negativePath, rootDir, `${JSON.stringify({ items: merged.items }, null, 2)}\n`)
+        await writeJsonAtomic(negativePath, rootDir, { items: merged.items })
       }
       return merged.items
     }
@@ -304,45 +275,50 @@ export function install(rt) {
     return { scope: target.scope, ...(target.projectId ? { projectId: target.projectId } : {}), docKey: target.docKey, content }
   }
 
-  async function wikiWriteDoc({ scope = 'personal', projectId, docKey, content = '', reason = '', by = 'user' } = {}) {
-    const target = docTarget(scope, projectId, docKey)
-    const text = String(content ?? '')
+  async function writeDocUnlocked(target, text, { reason = '', by = 'user' } = {}) {
     if (Buffer.byteLength(text, 'utf8') > MAX_DOC_BYTES) {
       throw badRequest(`Wiki document exceeds ${MAX_DOC_BYTES} bytes`)
     }
-    return serialized(async () => {
-      const before = await readFile(target.filePath, 'utf8').catch(() => '')
-      if (before === text) {
-        return { scope: target.scope, ...(target.projectId ? { projectId: target.projectId } : {}), docKey: target.docKey, content: text, unchanged: true }
-      }
-      await writeAtomic(target.filePath, target.dirPath, text)
-      const entry = await appendJournal({
-        scope: target.scope,
-        ...(target.projectId ? { projectId: target.projectId } : {}),
-        docKey: target.docKey,
-        by: clip(by, 60) || 'user',
-        ...(reason ? { reason: clip(reason, 240) } : {}),
-        before,
-        after: text,
-      })
-      return {
-        scope: target.scope,
-        ...(target.projectId ? { projectId: target.projectId } : {}),
-        docKey: target.docKey,
-        content: text,
-        journalEntry: entry,
-      }
+    const before = await readFile(target.filePath, 'utf8').catch(() => '')
+    if (before === text) {
+      return { scope: target.scope, ...(target.projectId ? { projectId: target.projectId } : {}), docKey: target.docKey, content: text, unchanged: true }
+    }
+    await writeTextAtomic(target.filePath, target.dirPath, text)
+    const entry = await appendJournal({
+      scope: target.scope,
+      ...(target.projectId ? { projectId: target.projectId } : {}),
+      docKey: target.docKey,
+      by: clip(by, 60) || 'user',
+      ...(reason ? { reason: clip(reason, 240) } : {}),
+      before,
+      after: text,
     })
+    return {
+      scope: target.scope,
+      ...(target.projectId ? { projectId: target.projectId } : {}),
+      docKey: target.docKey,
+      content: text,
+      journalEntry: entry,
+    }
+  }
+
+  async function wikiWriteDoc({ scope = 'personal', projectId, docKey, content = '', reason = '', by = 'user' } = {}) {
+    const target = docTarget(scope, projectId, docKey)
+    const text = String(content ?? '')
+    return serialized(() => writeDocUnlocked(target, text, { reason, by }))
   }
 
   async function wikiAppendDoc({ scope = 'project', projectId, docKey = 'architecture', text = '', reason = '', by = 'ephemeral' } = {}) {
+    const target = docTarget(scope, projectId, docKey)
     const addition = String(text ?? '').trim()
     if (!addition) return { unchanged: true }
-    const existing = await wikiReadDoc({ scope, projectId, docKey })
-    const nextContent = existing.content.trim() === ''
-      ? `${addition}\n`
-      : `${existing.content.trimEnd()}\n\n${addition}\n`
-    return wikiWriteDoc({ scope, projectId, docKey, content: nextContent, reason, by })
+    return serialized(async () => {
+      const existing = await readFile(target.filePath, 'utf8').catch(() => '')
+      const nextContent = existing.trim() === ''
+        ? `${addition}\n`
+        : `${existing.trimEnd()}\n\n${addition}\n`
+      return writeDocUnlocked(target, nextContent, { reason, by })
+    })
   }
 
   async function wikiJournal(options = {}) {
@@ -353,16 +329,15 @@ export function install(rt) {
   async function wikiRevert(entryId) {
     const id = String(entryId ?? '').trim()
     if (!id) throw badRequest('Missing journal entry ID')
-    const all = await readJournalEntries({ limit: 500 })
-    const found = all.find(entry => entry.id === id)
-    if (!found) throw notFound('Journal entry not found')
-    return wikiWriteDoc({
-      scope: found.scope,
-      projectId: found.projectId,
-      docKey: found.docKey,
-      content: typeof found.before === 'string' ? found.before : '',
-      reason: `Reverted ${found.id}`,
-      by: 'revert',
+    return serialized(async () => {
+      const all = await readJournalEntries({ limit: 500 })
+      const found = all.find(entry => entry.id === id)
+      if (!found) throw notFound('Journal entry not found')
+      const target = docTarget(found.scope, found.projectId, found.docKey)
+      return writeDocUnlocked(target, typeof found.before === 'string' ? found.before : '', {
+        reason: `Reverted ${found.id}`,
+        by: 'revert',
+      })
     })
   }
 
@@ -384,6 +359,7 @@ export function install(rt) {
         item => (item.scopeKey || 'global') === safeScope && String(item.label ?? '').toLowerCase() === cleanLabel.toLowerCase(),
       )
       let entry = duplicate
+      let changed = false
       if (!entry) {
         entry = {
           id: makeId('neg'),
@@ -395,12 +371,14 @@ export function install(rt) {
           createdAt: Date.now(),
         }
         items.push(entry)
-        await writeAtomic(negativePath, rootDir, `${JSON.stringify({ items: items.slice(-MAX_NEGATIVE) }, null, 2)}\n`)
+        changed = true
       } else if (cleanReason && entry.reason !== cleanReason) {
         entry.reason = cleanReason
-        await writeAtomic(negativePath, rootDir, `${JSON.stringify({ items }, null, 2)}\n`)
+        changed = true
       }
-      return { item: entry, items }
+      const next = items.slice(-MAX_NEGATIVE)
+      if (changed) await writeJsonAtomic(negativePath, rootDir, { items: next })
+      return { item: entry, items: next }
     })
   }
 
@@ -411,7 +389,7 @@ export function install(rt) {
       const items = await ensureNegativeLoaded()
       const removed = items.find(item => item.id === target)
       const next = items.filter(item => item.id !== target)
-      await writeAtomic(negativePath, rootDir, `${JSON.stringify({ items: next }, null, 2)}\n`)
+      await writeJsonAtomic(negativePath, rootDir, { items: next })
       return { removed: removed ?? null, items: next }
     })
   }
@@ -441,7 +419,7 @@ export function install(rt) {
       }
       items.unshift(proposal)
       const trimmed = items.slice(0, MAX_PROPOSALS)
-      await writeAtomic(proposalsPath, rootDir, `${JSON.stringify({ items: trimmed }, null, 2)}\n`)
+      await writeJsonAtomic(proposalsPath, rootDir, { items: trimmed })
       return { proposal, proposals: trimmed }
     })
   }
@@ -450,29 +428,41 @@ export function install(rt) {
     const target = String(id ?? '').trim()
     if (!target) throw badRequest('Missing proposal ID')
     const approve = decision === 'approve'
-    let toAppend
-    const settled = await serialized(async () => {
+    return serialized(async () => {
       const items = await readProposals()
-      const prop = items.find(item => item.id === target)
-      if (!prop) throw notFound('Proposal not found')
+      const index = items.findIndex(item => item.id === target)
+      if (index === -1) throw notFound('Proposal not found')
+      const prop = items[index]
       if (prop.status !== 'pending') return { proposal: prop, proposals: items, alreadySettled: true }
-      prop.status = approve ? 'approved' : 'rejected'
-      prop.settledAt = Date.now()
-      await writeAtomic(proposalsPath, rootDir, `${JSON.stringify({ items }, null, 2)}\n`)
-      if (approve) toAppend = prop
-      return { proposal: prop, proposals: items }
+      const nextProp = { ...prop, status: approve ? 'approved' : 'rejected', settledAt: Date.now() }
+      const nextItems = items.map((item, idx) => (idx === index ? nextProp : item))
+      if (!approve) {
+        await writeJsonAtomic(proposalsPath, rootDir, { items: nextItems })
+        return { proposal: nextProp, proposals: nextItems }
+      }
+
+      const targetDoc = docTarget('project', nextProp.projectId, nextProp.docKey)
+      const addition = `## ${nextProp.title}\n\n${nextProp.proposedAppend}`
+      const before = await readFile(targetDoc.filePath, 'utf8').catch(() => '')
+      const alreadyApplied = before.includes(addition)
+      const nextContent = alreadyApplied
+        ? before
+        : (before.trim() === '' ? `${addition}\n` : `${before.trimEnd()}\n\n${addition}\n`)
+      if (Buffer.byteLength(nextContent, 'utf8') > MAX_DOC_BYTES) {
+        throw badRequest(`Wiki document exceeds ${MAX_DOC_BYTES} bytes`)
+      }
+      await writeJsonAtomic(proposalsPath, rootDir, { items: nextItems })
+      try {
+        await writeDocUnlocked(targetDoc, nextContent, {
+          reason: `Approved proposal ${nextProp.id}`,
+          by: 'proposal',
+        })
+      } catch (error) {
+        await writeJsonAtomic(proposalsPath, rootDir, { items }).catch(() => {})
+        throw error
+      }
+      return { proposal: nextProp, proposals: nextItems }
     })
-    if (toAppend) {
-      await wikiAppendDoc({
-        scope: 'project',
-        projectId: toAppend.projectId,
-        docKey: toAppend.docKey,
-        text: `## ${toAppend.title}\n\n${toAppend.proposedAppend}`,
-        reason: `Approved proposal ${toAppend.id}`,
-        by: 'proposal',
-      })
-    }
-    return settled
   }
 
   async function wikiSearch({ query = '', projectId } = {}) {
@@ -550,11 +540,17 @@ export function install(rt) {
   // Synchronous, session-frozen <living_wiki> block for prompt.js.
   function wikiPromptBlock(sessionId) {
     if (typeof sessionId !== 'string' || sessionId === '') return ''
-    if (frozenBlocks.has(sessionId)) return frozenBlocks.get(sessionId)
+    if (frozenBlocks.has(sessionId)) {
+      const cached = frozenBlocks.get(sessionId)
+      frozenBlocks.delete(sessionId)
+      frozenBlocks.set(sessionId, cached)
+      return cached
+    }
 
     const selfId = rt.selfOf?.(sessionId) ?? sessionId
     const bot = rt.botOf?.(selfId) ?? rt.state?.bots?.[selfId]
     if (!bot || isPrivateBot(bot) || bot.ephemeral?.outsider === true) {
+      if (frozenBlocks.size >= MAX_FROZEN_BLOCKS) frozenBlocks.delete(frozenBlocks.keys().next().value)
       frozenBlocks.set(sessionId, '')
       return ''
     }
@@ -603,6 +599,7 @@ export function install(rt) {
     const block = sections.length > 0
       ? `<living_wiki>\n${clip(sections.join('\n\n'), MAX_BLOCK_CHARS - 30)}\n</living_wiki>`
       : ''
+    if (frozenBlocks.size >= MAX_FROZEN_BLOCKS) frozenBlocks.delete(frozenBlocks.keys().next().value)
     frozenBlocks.set(sessionId, block)
     return block
   }

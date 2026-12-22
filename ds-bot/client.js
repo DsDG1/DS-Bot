@@ -120856,7 +120856,7 @@ var RISK_OPTIONS = [
   { value: "balanced", label: "Balanced" },
   { value: "strict", label: "Strict approval" }
 ];
-function WikiPane({ paneLeft, actions }) {
+function WikiPane({ paneLeft, roster, actions }) {
   const [tab, setTab] = (0, import_react134.useState)("wiki");
   const [loading, setLoading] = (0, import_react134.useState)(true);
   const [busy, setBusy] = (0, import_react134.useState)("");
@@ -120890,9 +120890,15 @@ function WikiPane({ paneLeft, actions }) {
   const [negLabel, setNegLabel] = (0, import_react134.useState)("");
   const [negReason, setNegReason] = (0, import_react134.useState)("");
   const paneRef = (0, import_react134.useRef)(null);
+  const stateSeq = (0, import_react134.useRef)(0);
+  const searchTimer = (0, import_react134.useRef)(null);
+  const searchSeq = (0, import_react134.useRef)(0);
+  const readOnly = Boolean(roster?.readOnly);
   const refreshState = (0, import_react134.useCallback)(async (projectId) => {
+    const seq = ++stateSeq.current;
     try {
       const data = await call("wiki-state", projectId ? { projectId } : {});
+      if (seq !== stateSeq.current) return;
       if (data && typeof data === "object") {
         setState({
           projects: Array.isArray(data.projects) ? data.projects : [],
@@ -120907,15 +120913,20 @@ function WikiPane({ paneLeft, actions }) {
         });
       }
     } catch (err) {
+      if (seq !== stateSeq.current) return;
       setError(err?.message || t("Could not load Living Wiki"));
     } finally {
-      setLoading(false);
+      if (seq === stateSeq.current) setLoading(false);
     }
   }, []);
   (0, import_react134.useEffect)(() => {
     void refreshState();
     paneRef.current?.focus?.();
   }, [refreshState]);
+  (0, import_react134.useEffect)(() => () => {
+    clearTimeout(searchTimer.current);
+    searchSeq.current += 1;
+  }, []);
   (0, import_react134.useEffect)(() => {
     const onKey = (event) => {
       if (event.defaultPrevented || event.key !== "Escape" || deleteTarget) return;
@@ -120975,18 +120986,25 @@ function WikiPane({ paneLeft, actions }) {
       setBusy("");
     }
   };
-  const handleSearch = async (query) => {
+  const handleSearch = (query) => {
     setSearchQuery(query);
-    if (!query.trim()) {
+    clearTimeout(searchTimer.current);
+    const seq = ++searchSeq.current;
+    const q2 = query.trim();
+    if (!q2) {
       setSearchHits(null);
       return;
     }
-    try {
-      const res = await call("wiki-search", { query: query.trim() });
-      setSearchHits(Array.isArray(res?.hits) ? res.hits : []);
-    } catch {
-      setSearchHits([]);
-    }
+    searchTimer.current = setTimeout(async () => {
+      try {
+        const res = await call("wiki-search", { query: q2 });
+        if (seq !== searchSeq.current) return;
+        setSearchHits(Array.isArray(res?.hits) ? res.hits : []);
+      } catch {
+        if (seq !== searchSeq.current) return;
+        setSearchHits([]);
+      }
+    }, 250);
   };
   const resetProjectForm = () => {
     setEditingProj(null);
@@ -121120,6 +121138,7 @@ function WikiPane({ paneLeft, actions }) {
     return map;
   }, [state.projects]);
   const isWorking = busy !== "";
+  const locked = isWorking || readOnly;
   const pendingList = state.proposals.filter((item) => item.status === "pending");
   const renderProjectsTab = () => (0, import_react134.createElement)(
     "div",
@@ -121140,6 +121159,7 @@ function WikiPane({ paneLeft, actions }) {
             className: "bt-wk-input",
             value: projName,
             placeholder: t("e.g. Turna"),
+            readOnly,
             onChange: (event) => setProjName(event.target.value)
           })
         ),
@@ -121151,6 +121171,7 @@ function WikiPane({ paneLeft, actions }) {
             value: projRisk,
             onChange: setProjRisk,
             options: riskOptionsTranslated,
+            disabled: readOnly,
             label: t("Approval policy")
           })
         )
@@ -121164,6 +121185,7 @@ function WikiPane({ paneLeft, actions }) {
           className: "bt-wk-input",
           value: projRootDir,
           placeholder: t("/path/to/project"),
+          readOnly,
           onChange: (event) => setProjRootDir(event.target.value)
         })
       ),
@@ -121176,6 +121198,7 @@ function WikiPane({ paneLeft, actions }) {
           className: "bt-wk-input",
           value: projVision,
           placeholder: t("What makes this project worth building?"),
+          readOnly,
           onChange: (event) => setProjVision(event.target.value)
         })
       ),
@@ -121186,7 +121209,7 @@ function WikiPane({ paneLeft, actions }) {
         (0, import_react134.createElement)("button", {
           type: "button",
           className: "bt-wk-primary",
-          disabled: isWorking,
+          disabled: locked,
           onClick: handleSaveProject
         }, editingProj ? t("Save project") : t("Add project"))
       )
@@ -121223,6 +121246,7 @@ function WikiPane({ paneLeft, actions }) {
           (0, import_react134.createElement)("button", {
             type: "button",
             className: "bt-wk-ghost",
+            disabled: readOnly,
             onClick: () => {
               setEditingProj(proj);
               setProjName(proj.name);
@@ -121234,6 +121258,7 @@ function WikiPane({ paneLeft, actions }) {
           (0, import_react134.createElement)("button", {
             type: "button",
             className: "bt-wk-ghost bt-wk-danger",
+            disabled: readOnly,
             onClick: () => setDeleteTarget(proj)
           }, t("Delete"))
         )
@@ -121310,6 +121335,7 @@ function WikiPane({ paneLeft, actions }) {
         className: "bt-wk-textarea",
         rows: 14,
         value: docText,
+        readOnly,
         placeholder: wikiScope === "personal" ? t("Write your lasting preferences, style choices, and standing rules in Markdown…") : t("Write project knowledge in Markdown (stored centrally, never inside the repo)…"),
         onChange: (event) => setDocText(event.target.value)
       }),
@@ -121321,6 +121347,7 @@ function WikiPane({ paneLeft, actions }) {
           className: "bt-wk-input bt-wk-reason",
           value: docReason,
           placeholder: t("Optional change note for the journal…"),
+          readOnly,
           onChange: (event) => setDocReason(event.target.value)
         }),
         (0, import_react134.createElement)("button", {
@@ -121331,7 +121358,7 @@ function WikiPane({ paneLeft, actions }) {
         (0, import_react134.createElement)("button", {
           type: "button",
           className: "bt-wk-primary",
-          disabled: isWorking,
+          disabled: locked,
           onClick: handleSaveDoc
         }, busy === "save-doc" ? t("Saving…") : t("Save"))
       )
@@ -121355,7 +121382,7 @@ function WikiPane({ paneLeft, actions }) {
           (0, import_react134.createElement)("button", {
             type: "button",
             className: "bt-wk-ghost",
-            disabled: isWorking,
+            disabled: locked,
             onClick: () => handleRevert(entry.id)
           }, t("Revert"))
         ))
@@ -121383,6 +121410,7 @@ function WikiPane({ paneLeft, actions }) {
           className: "bt-wk-input",
           value: negLabel,
           placeholder: t("Direction or approach to avoid…"),
+          readOnly,
           onChange: (event) => setNegLabel(event.target.value)
         }),
         (0, import_react134.createElement)("input", {
@@ -121390,12 +121418,13 @@ function WikiPane({ paneLeft, actions }) {
           className: "bt-wk-input",
           value: negReason,
           placeholder: t("Optional reason"),
+          readOnly,
           onChange: (event) => setNegReason(event.target.value)
         }),
         (0, import_react134.createElement)("button", {
           type: "button",
           className: "bt-wk-primary",
-          disabled: isWorking || !negLabel.trim(),
+          disabled: locked || !negLabel.trim(),
           onClick: handleAddNegative
         }, t("Add"))
       )
@@ -121420,7 +121449,7 @@ function WikiPane({ paneLeft, actions }) {
         (0, import_react134.createElement)("button", {
           type: "button",
           className: "bt-wk-ghost",
-          disabled: isWorking,
+          disabled: locked,
           onClick: () => handleRemoveNegative(item.id)
         }, t("Undo"))
       ))
@@ -121445,13 +121474,13 @@ function WikiPane({ paneLeft, actions }) {
             {
               label: t("Approve & append"),
               variant: "primary",
-              disabled: isWorking,
+              disabled: locked,
               onClick: () => handleAnswerProposal(prop.id, "approve")
             },
             {
               label: t("Reject"),
               variant: "quiet",
-              disabled: isWorking,
+              disabled: locked,
               onClick: () => handleAnswerProposal(prop.id, "reject")
             }
           ]
@@ -121538,7 +121567,7 @@ function WikiPane({ paneLeft, actions }) {
         "div",
         { className: "bt-wk-row-end" },
         (0, import_react134.createElement)("button", { type: "button", className: "bt-wk-ghost", onClick: () => setDeleteTarget(null) }, t("Cancel")),
-        (0, import_react134.createElement)("button", { type: "button", className: "bt-wk-danger-btn", disabled: isWorking, onClick: handleDeleteProject }, t("Delete"))
+        (0, import_react134.createElement)("button", { type: "button", className: "bt-wk-danger-btn", disabled: locked, onClick: handleDeleteProject }, t("Delete"))
       )
     ) : null
   );
@@ -121706,31 +121735,31 @@ function ProactivePane({ paneLeft, roster, actions }) {
     try {
       const data = await call("proactive-state");
       if (data && typeof data === "object") {
-        const nextCfg = data.config ?? state.config;
-        setState({
-          config: nextCfg,
+        const nextCfg = data.config ?? null;
+        const projects2 = Array.isArray(data.projects) ? data.projects : [];
+        setState((prev) => ({
+          config: nextCfg ?? prev.config,
           findings: Array.isArray(data.findings) ? data.findings : [],
           idleTasks: Array.isArray(data.idleTasks) ? data.idleTasks : [],
           todayTokens: Number(data.todayTokens) || 0,
-          projects: Array.isArray(data.projects) ? data.projects : [],
+          projects: projects2,
           availableModels: Array.isArray(data.availableModels) ? data.availableModels : []
-        });
-        syncDrafts(nextCfg);
-        if (!inspectProjId && data.projects?.[0]?.id) {
-          setInspectProjId(data.projects[0].id);
-          setOutsiderProjId(data.projects[0].id);
-        }
+        }));
+        if (nextCfg) syncDrafts(nextCfg);
+        const fallbackId = projects2[0]?.id ?? "";
+        setInspectProjId((prev) => projects2.some((proj) => proj.id === prev) ? prev : fallbackId);
+        setOutsiderProjId((prev) => projects2.some((proj) => proj.id === prev) ? prev : fallbackId);
       }
     } catch (err) {
       setError(err?.message || t("Could not load Proactive Center"));
     } finally {
       setLoading(false);
     }
-  }, [inspectProjId, syncDrafts]);
+  }, [syncDrafts]);
   (0, import_react135.useEffect)(() => {
     void refreshState();
     paneRef.current?.focus?.();
-  }, []);
+  }, [refreshState]);
   (0, import_react135.useEffect)(() => {
     const onKey = (event) => {
       if (event.defaultPrevented || event.key !== "Escape") return;
@@ -122111,6 +122140,7 @@ function ProactivePane({ paneLeft, roster, actions }) {
         (0, import_react135.createElement)("span", null, t("Auto-run in quiet window")),
         (0, import_react135.createElement)(Switch, {
           label: t("Auto-run in quiet window"),
+          disabled: isWorking,
           on: state.config.idlePool?.enabled === true,
           onChange: (next) => saveConfig({ idlePool: { enabled: next } })
         })
@@ -122227,7 +122257,12 @@ function ProactivePane({ paneLeft, roster, actions }) {
         "div",
         { className: "bt-pr-actions" },
         task.status === "queued" ? (0, import_react135.createElement)("button", { type: "button", className: "bt-pr-secondary", disabled: isWorking, onClick: () => handleIdleRun(task.id) }, t("Run now")) : null,
-        (0, import_react135.createElement)("button", { type: "button", className: "bt-pr-ghost bt-pr-danger", disabled: isWorking, onClick: () => handleIdleRemove(task.id) }, t("Remove"))
+        (0, import_react135.createElement)("button", {
+          type: "button",
+          className: "bt-pr-ghost bt-pr-danger",
+          disabled: isWorking || task.status === "running",
+          onClick: () => handleIdleRemove(task.id)
+        }, t("Remove"))
       )
     ))
   );
@@ -122247,6 +122282,7 @@ function ProactivePane({ paneLeft, roster, actions }) {
           (0, import_react135.createElement)("label", { className: "bt-pr-label" }, t("Mode")),
           (0, import_react135.createElement)(SelectMenu, {
             value: state.config.notificationPolicy?.mode ?? "daily",
+            disabled: isWorking,
             onChange: (mode) => saveConfig({ notificationPolicy: { mode } }),
             options: NOTIF_MODES.map((m) => ({ value: m.value, label: t(m.label) })),
             label: t("Mode")
@@ -122307,6 +122343,7 @@ function ProactivePane({ paneLeft, roster, actions }) {
           (0, import_react135.createElement)("span", null, t(slot.label)),
           (0, import_react135.createElement)(SelectMenu, {
             value: state.config.roleModels?.[slot.id] ?? "",
+            disabled: isWorking,
             onChange: (val) => saveConfig({ roleModels: { [slot.id]: val || null } }),
             options: modelOptions,
             label: t(slot.label),
@@ -122324,7 +122361,7 @@ function ProactivePane({ paneLeft, roster, actions }) {
         (0, import_react135.createElement)("span", null, t("Auto-schedule 15-day self-maintenance report")),
         (0, import_react135.createElement)(Switch, {
           label: t("Auto-schedule 15-day self-maintenance report"),
-          disabled: readOnly,
+          disabled: isWorking,
           on: state.config.selfMaintenance?.enabled === true,
           onChange: (next) => saveConfig({ selfMaintenance: { enabled: next } })
         })
@@ -129814,7 +129851,7 @@ function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useActivity
       reset: "wiki",
       onDismiss: () => actions.closeWiki?.(),
       actions
-    }, (0, import_react_dom25.createPortal)((0, import_react150.createElement)(WikiPane, { paneLeft: layout.column, actions }), document.body)) : null,
+    }, (0, import_react_dom25.createPortal)((0, import_react150.createElement)(WikiPane, { paneLeft: layout.column, roster, actions }), document.body)) : null,
     ui.proactive === true && !ui.newChat && ui.inbox !== true && ui.envisager !== true && ui.wiki !== true ? (0, import_react150.createElement)(OverlayBoundary, {
       name: "proactive",
       reset: "proactive",

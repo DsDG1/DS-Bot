@@ -29,7 +29,7 @@ afterEach(async () => {
   }
 })
 
-function makeFakeRt(home, projRoot, { llmReplies = [], todayTokens = 0, cacheRead = 0, withRealInbox = false } = {}) {
+function makeFakeRt(home, projRoot, { llmReplies = [], todayTokens = 0, cacheRead = 0, withRealInbox = false, llmDelayMs = 0 } = {}) {
   const llmCalls = []
   const inboxSources = []
   const usageCalls = []
@@ -74,6 +74,7 @@ function makeFakeRt(home, projRoot, { llmReplies = [], todayTokens = 0, cacheRea
     assembleLlm: async (opts) => {
       llmCalls.push(opts)
       const text = llmReplies[idx++] ?? '{"hasFindings":false}'
+      if (llmDelayMs > 0) await new Promise(resolve => setTimeout(resolve, llmDelayMs))
       return { finish: { kind: 'stop' }, blocks: () => [{ type: 'text', text }] }
     },
   }
@@ -261,6 +262,62 @@ test('bi-weekly self-maintenance check is read-only and produces a maintenance f
 
   const { stdout } = await execFile('git', ['status', '--porcelain'], { cwd: repoDir })
   assert.equal(stdout.trim(), '')
+})
+
+test('proactive config merges per-project inspections and rejects concurrent expensive runs', async () => {
+  const home = await makeTempDir()
+  const projRoot = await makeTempDir()
+  const otherRoot = await makeTempDir()
+  const { rt } = makeFakeRt(home, projRoot, {
+    llmDelayMs: 80,
+    llmReplies: ['{"hasFindings":false}', '{"hasFindings":false}', 'Idle result note'],
+  })
+  const { project } = await rt.projectCreate({ name: 'First', rootDir: projRoot })
+  const { project: other } = await rt.projectCreate({ name: 'Second', rootDir: otherRoot })
+
+  await rt.proactiveSetConfig({
+    inspectionsByProject: {
+      [project.id]: { enabled: true, intervalHours: 12, checks: ['bugs'] },
+      [other.id]: { enabled: true, intervalHours: 24, checks: ['tests'] },
+    },
+  })
+  await rt.proactiveSetConfig({
+    inspectionsByProject: {
+      [project.id]: { checks: ['bugs', 'bugs', 'docs'] },
+      ['__proto__']: { enabled: true },
+    },
+  })
+  const st = await rt.proactiveState()
+  assert.deepEqual(st.config.inspectionsByProject[project.id].checks, ['bugs', 'docs'])
+  assert.equal(st.config.inspectionsByProject[project.id].enabled, true)
+  assert.equal(st.config.inspectionsByProject[project.id].intervalHours, 12)
+  assert.equal(st.config.inspectionsByProject[other.id].enabled, true)
+  assert.equal(Object.getPrototypeOf(st.config.inspectionsByProject), Object.prototype)
+
+  // Duplicate inspection calls for the same project are rejected while one is in flight.
+  const firstInspection = rt.proactiveRunInspection({ projectId: project.id, checks: ['bugs', 'bugs'] })
+  await assert.rejects(() => rt.proactiveRunInspection({ projectId: project.id, checks: ['docs'] }), /already running/i)
+  const inspection = await firstInspection
+  assert.equal(inspection.quiet, true)
+  assert.equal(inspection.added.length, 0)
+
+  // Idle runs are single-flight, expose a running status, and block removal while running.
+  await rt.proactiveIdleAdd({ kind: 'tests', title: 'First idle task' })
+  const firstRun = rt.proactiveIdleRun({ force: true })
+  const duplicateRun = await rt.proactiveIdleRun({ force: true })
+  assert.equal(duplicateRun.ran, false)
+  assert.equal(duplicateRun.reason, 'busy')
+  let runningState = await rt.proactiveState()
+  for (let attempt = 0; attempt < 40 && runningState.idleTasks[0]?.status !== 'running'; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5))
+    runningState = await rt.proactiveState()
+  }
+  assert.equal(runningState.idleTasks[0].status, 'running')
+  const taskId = runningState.idleTasks[0].id
+  await assert.rejects(() => rt.proactiveIdleRemove(taskId), /running idle task/i)
+  const finished = await firstRun
+  assert.equal(finished.ran, true)
+  assert.equal(finished.task.status, 'done')
 })
 
 test('proactiveRoutes marks read-only vs mutating endpoints properly', () => {

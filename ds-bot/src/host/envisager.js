@@ -3,7 +3,7 @@
 // upstream sync stays clean. Uses an independent auxiliary model configuration
 // (never modifies the Main Bot's model or pollutes ordinary chat history).
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, unlink } from 'node:fs/promises'
+import { unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ROOM_MAX_MEMBERS, ROOM_NAME_MAX } from './constants.js'
 import { stableCacheKey } from './cache-key.js'
@@ -17,8 +17,14 @@ import {
   parseBubblesJson,
   parseSynthesisJson,
 } from './envisager-prompt.js'
-import { replaceFile, writeFileFlushed } from './files.js'
 import { isLocalAgentRoute } from './local-agents/engines.js'
+import {
+  clipText as clip,
+  createWriteQueue,
+  isPrivateBot,
+  readJson,
+  writeJsonAtomic,
+} from './local-store.js'
 import { assembleLlmStream } from './models.js'
 import { splitRef, stripReasoning, unquote } from './text.js'
 
@@ -34,33 +40,9 @@ const MAX_EXCLUSIONS = 300
 
 const badRequest = (message, code = 'bot/invalid') => Object.assign(new Error(message), { code })
 const notFound = (message, code = 'bot/not-found') => Object.assign(new Error(message), { code })
-const clip = (text, max) => String(text ?? '').trim().slice(0, max)
 const parentKeyOf = ids => [...new Set(ids)].sort().join('+')
-const isPrivateBot = bot => bot?.private === true || Boolean(bot?.keptPrivate)
 
 const makeId = prefix => `${prefix}-${randomUUID().replace(/-/g, '').slice(0, 12)}`
-
-async function readJson(filePath, fallback) {
-  try {
-    const raw = await readFile(filePath, 'utf8')
-    const parsed = JSON.parse(raw)
-    return parsed !== null && typeof parsed === 'object' ? parsed : fallback
-  } catch {
-    return fallback
-  }
-}
-
-async function writeJsonAtomic(filePath, dirPath, value) {
-  await mkdir(dirPath, { recursive: true })
-  const tempPath = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
-  try {
-    await writeFileFlushed(tempPath, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-    await replaceFile(tempPath, filePath)
-  } catch (error) {
-    await unlink(tempPath).catch(() => {})
-    throw error
-  }
-}
 
 function summarizeTree(tree) {
   const nodes = Object.values(tree.nodes ?? {})
@@ -304,12 +286,7 @@ export function install(rt) {
   const exclusionsPath = join(rootDir, 'exclusions.json')
 
   // Serialize disk writes so concurrent UI actions cannot clobber index/exclusions.
-  let writeChain = Promise.resolve()
-  const serialized = (fn) => {
-    const next = writeChain.then(fn, fn)
-    writeChain = next.catch(() => {})
-    return next
-  }
+  const serialized = createWriteQueue()
 
   const readConfig = async () => {
     const data = await readJson(configPath, {})

@@ -144,6 +144,22 @@ docker compose up -d
 - 路由：`registerChannelRoutes('proactive', proactiveRoutes(rt))` 共 12 个端点，同步加入 `remote-endpoints.js` 与 `browser-endpoints.js`。
 - 测试：`ds-bot/test/proactive.test.js`、`ds-bot/test/corvelle-e2e.test.js`。
 
+### 8. 本地定制模块通用加固（本轮优化）
+
+在不改动上游共享文件的前提下，对上述本地模块做了一轮通用整理与并发加固：
+
+- 新增 `ds-bot/src/host/local-store.js`：统一提供 `isPrivateBot`、`clipText`、原子写入（`writeTextAtomic` / `writeJsonAtomic`）、串行写队列（`createWriteQueue`）、JSON 对象解析（`parseJsonObject`）与有界前缀读取（`readTextPrefix`）。`projects.js`、`wiki.js`、`proactive.js`、`envisager.js`、`ephemeral-lifecycle.js` 已复用这些工具，去掉各自重复实现。
+- `proactive.js`：
+  - 同一项目并发体检会被拒绝；重复 `checks` 自动去重；定时器 tick 增加单飞保护并按顺序执行维护与到期体检。
+  - `proactive-config` 的 `inspectionsByProject` 改为按项目合并（传 `null` 删除、传对象合并字段，不再整表覆盖其它项目），并拒绝 `__proto__` / `constructor` / `prototype` 键；`proactive-policy.js` 同步过滤。
+  - 闲置任务执行改为单飞 + 状态领取（先落盘 `running` 与 `startedAt` / `attempts`），超时遗留的 `running` 任务自动回到 `queued` 并标记 `interrupted`；运行中的任务禁止删除；结果写入走统一的 `updateIdleTask` 串行更新，避免并发覆盖。
+  - 局外人审阅按需有界读取 README；自维护报告按需有界读取 `CUSTOMIZATION.md`，并增加单飞保护。
+  - `proactive-finding-act` 在串行写队列内重新读取并只合并状态字段，避免覆盖并发变更。
+- `wiki.js`：文档写入/追加/回滚/提案审批统一在串行写队列内基于最新内容执行，提案审批幂等（重复审批不会重复追加文档，文档写入失败会回滚提案状态）；`frozenBlocks` 按最近使用淘汰（上限 500）；统一负面记忆写入改用共享原子写入工具。
+- `projects.js`：`normalizeDir` 拒绝 NUL 字节和异常长路径。
+- 客户端：`ProactivePane` 修复刷新时闭包状态/默认项目选择问题，补充只读模式下开关/下拉禁用与运行中任务禁止删除；`WikiPane` 搜索增加 250ms 防抖与过期响应丢弃，刷新状态防止旧响应覆盖新响应，并从 `overlays.js` 接收 `roster` 以在只读模式下禁用编辑操作。
+- 测试：`ds-bot/test/proactive.test.js` 增加并发体检、配置合并与闲置任务单飞的回归用例。
+
 ## 登录实现方式与上游风险
 
 该功能通过包装 DSH 的 `ctx.connection` 服务方法实现，没有修改 `/usr/local/lib/node_modules` 下的 DSH 文件：
@@ -190,6 +206,7 @@ docker compose up -d
    - `ds-bot/src/host/envisager.js`、`envisager-context.js`、`envisager-prompt.js`、`ds-bot/test/envisager.test.js`，以及 `ds-bot/index.js`、`channel.js`、`remote-endpoints.js`、`browser-endpoints.js` 中的 Envisager 接线
    - `ds-bot/src/client/envisager.js`、`envisager-entry.js`，以及 `team-core/store.js`、`team-core/actions.js`、`sidebar.js`、`overlays.js`、`client/index.js`、`app/ui/src/overlays-lazy.js` 和六种语言文案中的 Envisager 接线
    - `ds-bot/src/host/ephemeral-worktree.js`、`ephemeral-lifecycle.js`、`ds-bot/test/ephemeral-lifecycle.test.js`，以及 `roster.js`、`tools.js`、`goals.js`、`sidebar.js`、`context-menu.js` 中的临时工闭环接线
+   - `ds-bot/src/host/local-store.js`：上述本地模块共享的原子写入、串行队列、JSON 解析与有界读取工具
    - `ds-bot/src/host/projects.js`、`wiki.js`、`ds-bot/test/wiki-projects.test.js`、`ds-bot/src/client/wiki.js`、`wiki-entry.js`，以及 `prompt.js`、`envisager*.js`、`ephemeral-lifecycle.js`、`overlays*.js` 中的项目与 Living Wiki 接线
    - `ds-bot/src/host/proactive-policy.js`、`proactive.js`、`ds-bot/test/proactive.test.js`、`ds-bot/src/client/proactive.js`、`proactive-entry.js`，以及 `inbox.js`、`sidebar.js`、`overlays*.js`、`tools.js` 中的主动感知与节制策略接线
    - `ds-bot/src/client/kept-private.js` 中的 `RecycleBinSection`、Settings/Bot Settings 接线和六种语言文案

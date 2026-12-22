@@ -122,32 +122,32 @@ export function ProactivePane({ paneLeft, roster, actions }) {
     try {
       const data = await call('proactive-state')
       if (data && typeof data === 'object') {
-        const nextCfg = data.config ?? state.config
-        setState({
-          config: nextCfg,
+        const nextCfg = data.config ?? null
+        const projects = Array.isArray(data.projects) ? data.projects : []
+        setState(prev => ({
+          config: nextCfg ?? prev.config,
           findings: Array.isArray(data.findings) ? data.findings : [],
           idleTasks: Array.isArray(data.idleTasks) ? data.idleTasks : [],
           todayTokens: Number(data.todayTokens) || 0,
-          projects: Array.isArray(data.projects) ? data.projects : [],
+          projects,
           availableModels: Array.isArray(data.availableModels) ? data.availableModels : [],
-        })
-        syncDrafts(nextCfg)
-        if (!inspectProjId && data.projects?.[0]?.id) {
-          setInspectProjId(data.projects[0].id)
-          setOutsiderProjId(data.projects[0].id)
-        }
+        }))
+        if (nextCfg) syncDrafts(nextCfg)
+        const fallbackId = projects[0]?.id ?? ''
+        setInspectProjId(prev => (projects.some(proj => proj.id === prev) ? prev : fallbackId))
+        setOutsiderProjId(prev => (projects.some(proj => proj.id === prev) ? prev : fallbackId))
       }
     } catch (err) {
       setError(err?.message || t('Could not load Proactive Center'))
     } finally {
       setLoading(false)
     }
-  }, [inspectProjId, syncDrafts])
+  }, [syncDrafts])
 
   useEffect(() => {
     void refreshState()
     paneRef.current?.focus?.()
-  }, [])
+  }, [refreshState])
 
   useEffect(() => {
     const onKey = (event) => {
@@ -473,6 +473,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
         h('span', null, t('Auto-run in quiet window')),
         h(Switch, {
           label: t('Auto-run in quiet window'),
+          disabled: isWorking,
           on: state.config.idlePool?.enabled === true,
           onChange: next => saveConfig({ idlePool: { enabled: next } }),
         })),
@@ -543,7 +544,11 @@ export function ProactivePane({ paneLeft, roster, actions }) {
             task.resultSummary ? h('div', { className: 'bt-pr-meta' }, task.resultSummary) : null),
           h('div', { className: 'bt-pr-actions' },
             task.status === 'queued' ? h('button', { type: 'button', className: 'bt-pr-secondary', disabled: isWorking, onClick: () => handleIdleRun(task.id) }, t('Run now')) : null,
-            h('button', { type: 'button', className: 'bt-pr-ghost bt-pr-danger', disabled: isWorking, onClick: () => handleIdleRemove(task.id) }, t('Remove'))))))
+            h('button', {
+              type: 'button', className: 'bt-pr-ghost bt-pr-danger',
+              disabled: isWorking || task.status === 'running',
+              onClick: () => handleIdleRemove(task.id),
+            }, t('Remove'))))))
 
   const renderPolicyTab = () => h('div', { className: 'bt-pr-stack' },
     h('div', { className: 'bt-pr-card' },
@@ -553,6 +558,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
           h('label', { className: 'bt-pr-label' }, t('Mode')),
           h(SelectMenu, {
             value: state.config.notificationPolicy?.mode ?? 'daily',
+            disabled: isWorking,
             onChange: mode => saveConfig({ notificationPolicy: { mode } }),
             options: NOTIF_MODES.map(m => ({ value: m.value, label: t(m.label) })),
             label: t('Mode'),
@@ -590,6 +596,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
           h('span', null, t(slot.label)),
           h(SelectMenu, {
             value: state.config.roleModels?.[slot.id] ?? '',
+            disabled: isWorking,
             onChange: val => saveConfig({ roleModels: { [slot.id]: val || null } }),
             options: modelOptions,
             label: t(slot.label),
@@ -600,7 +607,7 @@ export function ProactivePane({ paneLeft, roster, actions }) {
         h('span', null, t('Auto-schedule 15-day self-maintenance report')),
         h(Switch, {
           label: t('Auto-schedule 15-day self-maintenance report'),
-          disabled: readOnly,
+          disabled: isWorking,
           on: state.config.selfMaintenance?.enabled === true,
           onChange: next => saveConfig({ selfMaintenance: { enabled: next } }),
         })),

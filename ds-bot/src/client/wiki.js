@@ -20,7 +20,7 @@ const RISK_OPTIONS = [
   { value: 'strict', label: 'Strict approval' },
 ]
 
-export function WikiPane({ paneLeft, actions }) {
+export function WikiPane({ paneLeft, roster, actions }) {
   const [tab, setTab] = useState('wiki')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
@@ -62,10 +62,16 @@ export function WikiPane({ paneLeft, actions }) {
   const [negReason, setNegReason] = useState('')
 
   const paneRef = useRef(null)
+  const stateSeq = useRef(0)
+  const searchTimer = useRef(null)
+  const searchSeq = useRef(0)
+  const readOnly = Boolean(roster?.readOnly)
 
   const refreshState = useCallback(async (projectId) => {
+    const seq = ++stateSeq.current
     try {
       const data = await call('wiki-state', projectId ? { projectId } : {})
+      if (seq !== stateSeq.current) return
       if (data && typeof data === 'object') {
         setState({
           projects: Array.isArray(data.projects) ? data.projects : [],
@@ -80,9 +86,10 @@ export function WikiPane({ paneLeft, actions }) {
         })
       }
     } catch (err) {
+      if (seq !== stateSeq.current) return
       setError(err?.message || t('Could not load Living Wiki'))
     } finally {
-      setLoading(false)
+      if (seq === stateSeq.current) setLoading(false)
     }
   }, [])
 
@@ -90,6 +97,11 @@ export function WikiPane({ paneLeft, actions }) {
     void refreshState()
     paneRef.current?.focus?.()
   }, [refreshState])
+
+  useEffect(() => () => {
+    clearTimeout(searchTimer.current)
+    searchSeq.current += 1
+  }, [])
 
   useEffect(() => {
     const onKey = (event) => {
@@ -156,18 +168,25 @@ export function WikiPane({ paneLeft, actions }) {
     }
   }
 
-  const handleSearch = async (query) => {
+  const handleSearch = (query) => {
     setSearchQuery(query)
-    if (!query.trim()) {
+    clearTimeout(searchTimer.current)
+    const seq = ++searchSeq.current
+    const q = query.trim()
+    if (!q) {
       setSearchHits(null)
       return
     }
-    try {
-      const res = await call('wiki-search', { query: query.trim() })
-      setSearchHits(Array.isArray(res?.hits) ? res.hits : [])
-    } catch {
-      setSearchHits([])
-    }
+    searchTimer.current = setTimeout(async () => {
+      try {
+        const res = await call('wiki-search', { query: q })
+        if (seq !== searchSeq.current) return
+        setSearchHits(Array.isArray(res?.hits) ? res.hits : [])
+      } catch {
+        if (seq !== searchSeq.current) return
+        setSearchHits([])
+      }
+    }, 250)
   }
 
   const resetProjectForm = () => {
@@ -312,6 +331,7 @@ export function WikiPane({ paneLeft, actions }) {
   }, [state.projects])
 
   const isWorking = busy !== ''
+  const locked = isWorking || readOnly
   const pendingList = state.proposals.filter(item => item.status === 'pending')
 
   const renderProjectsTab = () => h('div', { className: 'bt-wk-stack' },
@@ -323,12 +343,14 @@ export function WikiPane({ paneLeft, actions }) {
           h('input', {
             type: 'text', className: 'bt-wk-input', value: projName,
             placeholder: t('e.g. Turna'),
+            readOnly: readOnly,
             onChange: event => setProjName(event.target.value),
           })),
         h('div', { className: 'bt-wk-field' },
           h('label', { className: 'bt-wk-label' }, t('Approval policy')),
           h(SelectMenu, {
             value: projRisk, onChange: setProjRisk, options: riskOptionsTranslated,
+            disabled: readOnly,
             label: t('Approval policy'),
           }))),
       h('div', { className: 'bt-wk-field' },
@@ -336,6 +358,7 @@ export function WikiPane({ paneLeft, actions }) {
         h('input', {
           type: 'text', className: 'bt-wk-input', value: projRootDir,
           placeholder: t('/path/to/project'),
+          readOnly: readOnly,
           onChange: event => setProjRootDir(event.target.value),
         })),
       h('div', { className: 'bt-wk-field' },
@@ -343,12 +366,13 @@ export function WikiPane({ paneLeft, actions }) {
         h('input', {
           type: 'text', className: 'bt-wk-input', value: projVision,
           placeholder: t('What makes this project worth building?'),
+          readOnly: readOnly,
           onChange: event => setProjVision(event.target.value),
         })),
       h('div', { className: 'bt-wk-row-end' },
         editingProj ? h('button', { type: 'button', className: 'bt-wk-ghost', onClick: resetProjectForm }, t('Cancel')) : null,
         h('button', {
-          type: 'button', className: 'bt-wk-primary', disabled: isWorking, onClick: handleSaveProject,
+          type: 'button', className: 'bt-wk-primary', disabled: locked, onClick: handleSaveProject,
         }, editingProj ? t('Save project') : t('Add project')))),
     state.projects.length === 0
       ? h(EmptyState, { className: 'bt-wk-empty' }, t('No projects registered yet. All Wiki files live safely inside DS Bot data.'))
@@ -366,7 +390,7 @@ export function WikiPane({ paneLeft, actions }) {
                 onClick: () => { void handleSelectWikiScope(proj.id); setTab('wiki') },
               }, t('Open Wiki')),
               h('button', {
-                type: 'button', className: 'bt-wk-ghost',
+                type: 'button', className: 'bt-wk-ghost', disabled: readOnly,
                 onClick: () => {
                   setEditingProj(proj)
                   setProjName(proj.name)
@@ -376,7 +400,7 @@ export function WikiPane({ paneLeft, actions }) {
                 },
               }, t('Edit')),
               h('button', {
-                type: 'button', className: 'bt-wk-ghost bt-wk-danger',
+                type: 'button', className: 'bt-wk-ghost bt-wk-danger', disabled: readOnly,
                 onClick: () => setDeleteTarget(proj),
               }, t('Delete')))))))
 
@@ -428,6 +452,7 @@ export function WikiPane({ paneLeft, actions }) {
         className: 'bt-wk-textarea',
         rows: 14,
         value: docText,
+        readOnly: readOnly,
         placeholder: wikiScope === 'personal'
           ? t('Write your lasting preferences, style choices, and standing rules in Markdown…')
           : t('Write project knowledge in Markdown (stored centrally, never inside the repo)…'),
@@ -437,6 +462,7 @@ export function WikiPane({ paneLeft, actions }) {
         h('input', {
           type: 'text', className: 'bt-wk-input bt-wk-reason', value: docReason,
           placeholder: t('Optional change note for the journal…'),
+          readOnly: readOnly,
           onChange: event => setDocReason(event.target.value),
         }),
         h('button', {
@@ -444,7 +470,7 @@ export function WikiPane({ paneLeft, actions }) {
           onClick: () => setShowJournal(prev => !prev),
         }, showJournal ? t('Hide history') : t('History ({n})', { n: state.journal.length })),
         h('button', {
-          type: 'button', className: 'bt-wk-primary', disabled: isWorking, onClick: handleSaveDoc,
+          type: 'button', className: 'bt-wk-primary', disabled: locked, onClick: handleSaveDoc,
         }, busy === 'save-doc' ? t('Saving…') : t('Save')))),
     showJournal ? h('div', { className: 'bt-wk-card' },
       h('div', { className: 'bt-wk-label' }, t('Recent changes')),
@@ -456,7 +482,7 @@ export function WikiPane({ paneLeft, actions }) {
                 h('strong', null, `${entry.docKey} · ${entry.by}`),
                 h('div', { className: 'bt-wk-meta' }, entry.reason || new Date(entry.at).toLocaleString())),
               h('button', {
-                type: 'button', className: 'bt-wk-ghost', disabled: isWorking,
+                type: 'button', className: 'bt-wk-ghost', disabled: locked,
                 onClick: () => handleRevert(entry.id),
               }, t('Revert')))))) : null)
 
@@ -470,15 +496,17 @@ export function WikiPane({ paneLeft, actions }) {
         h('input', {
           type: 'text', className: 'bt-wk-input', value: negLabel,
           placeholder: t('Direction or approach to avoid…'),
+          readOnly: readOnly,
           onChange: event => setNegLabel(event.target.value),
         }),
         h('input', {
           type: 'text', className: 'bt-wk-input', value: negReason,
           placeholder: t('Optional reason'),
+          readOnly: readOnly,
           onChange: event => setNegReason(event.target.value),
         }),
         h('button', {
-          type: 'button', className: 'bt-wk-primary', disabled: isWorking || !negLabel.trim(), onClick: handleAddNegative,
+          type: 'button', className: 'bt-wk-primary', disabled: locked || !negLabel.trim(), onClick: handleAddNegative,
         }, t('Add')))),
     state.negative.length === 0
       ? h(EmptyState, { className: 'bt-wk-empty' }, t('No excluded directions yet.'))
@@ -490,7 +518,7 @@ export function WikiPane({ paneLeft, actions }) {
                 h('span', { className: 'bt-wk-pill' }, item.scopeKey === 'global' ? t('Global') : item.scopeKey)),
               item.reason ? h('div', { className: 'bt-wk-meta' }, item.reason) : null),
             h('button', {
-              type: 'button', className: 'bt-wk-ghost', disabled: isWorking,
+              type: 'button', className: 'bt-wk-ghost', disabled: locked,
               onClick: () => handleRemoveNegative(item.id),
             }, t('Undo'))))))
 
@@ -509,13 +537,13 @@ export function WikiPane({ paneLeft, actions }) {
           {
             label: t('Approve & append'),
             variant: 'primary',
-            disabled: isWorking,
+            disabled: locked,
             onClick: () => handleAnswerProposal(prop.id, 'approve'),
           },
           {
             label: t('Reject'),
             variant: 'quiet',
-            disabled: isWorking,
+            disabled: locked,
             onClick: () => handleAnswerProposal(prop.id, 'reject'),
           },
         ],
@@ -568,7 +596,7 @@ export function WikiPane({ paneLeft, actions }) {
     h('p', { className: 'bt-wk-dialog-copy' }, t('This removes "{name}" from the registry. Source files and Wiki notes remain untouched.', { name: deleteTarget.name })),
     h('div', { className: 'bt-wk-row-end' },
       h('button', { type: 'button', className: 'bt-wk-ghost', onClick: () => setDeleteTarget(null) }, t('Cancel')),
-      h('button', { type: 'button', className: 'bt-wk-danger-btn', disabled: isWorking, onClick: handleDeleteProject }, t('Delete')))) : null)
+      h('button', { type: 'button', className: 'bt-wk-danger-btn', disabled: locked, onClick: handleDeleteProject }, t('Delete')))) : null)
 }
 
 export const WIKI_CSS = `

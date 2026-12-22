@@ -94,8 +94,9 @@ export function normalizeConfig(raw = {}) {
   if (input.inspectionsByProject && typeof input.inspectionsByProject === 'object') {
     for (const [projectId, cfg] of Object.entries(input.inspectionsByProject)) {
       if (!cfg || typeof cfg !== 'object') continue
+      if (projectId === '__proto__' || projectId === 'constructor' || projectId === 'prototype') continue
       const checks = Array.isArray(cfg.checks)
-        ? cfg.checks.filter(item => INSPECTION_CHECKS.includes(item))
+        ? [...new Set(cfg.checks.filter(item => INSPECTION_CHECKS.includes(item)))]
         : [...INSPECTION_CHECKS]
       inspectionsByProject[projectId] = {
         enabled: cfg.enabled === true,
@@ -126,7 +127,7 @@ export function normalizeConfig(raw = {}) {
         ? Math.min(Number(maint.intervalDays), 90)
         : DEFAULT_CONFIG.selfMaintenance.intervalDays,
       lastRunAt: Number.isFinite(maint.lastRunAt) ? maint.lastRunAt : null,
-      ...(typeof maint.repoDir === 'string' && maint.repoDir.trim() !== '' ? { repoDir: maint.repoDir.trim() } : {}),
+      ...(typeof maint.repoDir === 'string' && maint.repoDir.trim() !== '' ? { repoDir: maint.repoDir.trim().slice(0, 1000) } : {}),
     },
     inspectionsByProject,
   }
