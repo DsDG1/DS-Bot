@@ -124,7 +124,7 @@
   "dependencies": {
     "@dagrejs/dagre": "3.1.4",
     "@jitl/quickjs-ng-wasmfile-release-sync": "0.32.0",
-    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "acorn": "8.19.0",
     "imapflow": "2.9.1",
     "jpeg-js": "0.4.4",
@@ -136,8 +136,8 @@
     "quickjs-emscripten-core": "0.32.0",
     "saxes": "6.0.0",
     "semver": "^7.8.6",
-    "undici": "8.11.2",
-    "ws": "8.18.3"
+    "undici": "8.12.2",
+    "ws": "8.23.0"
   },
   "bin": {
     "ds-bot": "./bin/ds-bot-cli.mjs",
