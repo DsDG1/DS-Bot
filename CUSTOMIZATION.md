@@ -255,6 +255,14 @@ docker compose up -d
     - **路由**：`registerChannelRoutes('harness-bridge', ...)` 注册 `harness-projects-status`、`harness-project-create`、`harness-assign`、`harness-tasks`、`harness-task-cancel`，已同步登记至 `remote-endpoints.js`、`browser-endpoints.js` 与 `storage-manifest.js`。
 - **测试**：新增 `ds-bot/test/harness-bridge.test.js`，覆盖审批开关与 `directLocal`、多项目分配同步、越权拦截、L2/L3 观测与派发、项目删除清理等。
 
+### 14. 温和拆屎山（结构清理第一批）
+
+- **纯函数抽离**：`ds-bot/src/host/parts.js` 的卡片回答、聊天历史、笔记标题规范化、孤立工具调用错误识别与启动延迟解析迁至 `ds-bot/src/host/chat-history.js`；`ds-bot/src/host/groups.js` 的目标/通知文案、群聊行渲染、@ 提及与群会话行回填迁至 `ds-bot/src/host/group-lines.js`。原文件保留 re-export，调用方和测试不变，宿主 `host-cycles` 保持 0 环。
+- **路由基线收紧**：`channel-registry.test.js` 的内联路由上限从 204 收紧到 198；`bot-stop-task`、`bot-task-send`、`bot-task-read` 迁入 `bot-tasks.js` 的 `botTaskRoutes`，经 `registerChannelRoutes('bot-tasks', ...)` 注册。只读语义、退役错误码与远端分类保持不变。
+- **持久化清单补齐**：`storage-manifest.js` 登记本地 PA 模块数据目录：`envisager`、`proactive`、`projects`、`wiki`、`ephemeral`、`harness-runs`、`worktrees`。本轮保持 `privacyTier: 'none'`、`privacyClass: 'none'`、`hideFromBots: false`，不自动升级为 host 保护；`worktrees` 标记 `moveWithData: false`。
+- **文档校准**：`docs/plans/2026-12-04-architecture-hardening.md` 增加当前完成度与 2026-12-24 变更记录，不再把未完成的步骤写成完成。
+- **测试**：`channel-registry.test.js` 增加 `bot-tasks` 域只读与退役路由断言；`storage-manifest.test.js` 增加本地数据目录存在性、字段值与隐私中性断言。
+
 ## 登录实现方式与上游风险
 
 该功能通过包装 DSH 的 `ctx.connection` 服务方法实现，没有修改 `/usr/local/lib/node_modules` 下的 DSH 文件：
@@ -310,6 +318,9 @@ docker compose up -d
    - `app/ui/src/settings-pages-lazy.js`：`RecycleBinSection` 与 `ModelHubPage` 的 lazy export；`app/ui/src/settings-entry-lazy.js`、`app/ui/src/app.js`，以及 `app/test/cross-package-boundary.test.mjs` 中登记的 `ds-bot/src/client/model-hub-page.js`
    - `docker/.env.example`：账号、保留期与新功能自动清理环境变量注释
    - `docker/compose.override.yml`：`init: true`（回收孤儿进程僵尸，避免进程组存活检查超时）、2 核 CPU 上限和 loopback 端口绑定；不要被上游同名文件覆盖
+   - `ds-bot/src/host/chat-history.js`、`group-lines.js` 及 `parts.js` / `groups.js` 的 re-export：保留纯函数抽离，不要退回单文件实现
+   - `ds-bot/src/host/bot-tasks.js` 的 `botTaskRoutes` 与 `channel-registry.test.js` 收紧后的内联路由基线：新增路由优先走 `registerChannelRoutes`
+   - `ds-bot/src/host/storage-manifest.js` 中本地 PA 模块数据目录（`envisager`、`proactive`、`projects`、`wiki`、`ephemeral`、`harness-runs`、`worktrees`）的条目与 `storage-manifest.test.js` 断言
    - `docker/data/cordis.patch.yml`：运行时文件（不在 Git 中），确认模型中转、默认模型和 `input: [text, image]` 仍然存在
 3. 如果上游改动了 DSH 或 DS Bot 的认证/连接服务，必须对照新代码检查上面列出的 `admit` / `authorizeIndex` / `authorizeConnect` / `authenticatedUrl` / `browserPeer` 签名与调用方；如果方法名、返回结构或路由注册方式发生变化，适配 `account-auth.js` 并更新测试。
 4. 如果上游改动了 Bot 生命期、会话归档或 Settings，必须重新检查“保留策略实现方式与上游风险”列出的接口，并运行 `ds-bot/test/roster.test.js`、`recycle-bin.test.js`、`bot-settings.test.js`、`settings-redesign.test.js` 和 `test/browser/recycle-bin.test.js`。桌面端还需运行 `app/test/lazy-boundaries-and-styles.test.mjs`。如果上游改动了 DSH workspace 注册表或工作区 UI，必须对照检查 `ctx.workspaceRegistry` 的 `list` / `get` / `create` / `delete` / `resolveByPath` 以及 workspace 的 `setTitle` / `sessionIds` / `path` / `title` 语义，并运行 `ds-bot/test/wiki-projects.test.js` 与 `ds-bot/test/rt-contract.test.js`。如果上游改动了 DSH 的 `llm-pi-ai` profile / schema、`ctx.llm.discoverModels` 或 `credentials` 服务，必须对照检查 `ds-bot/src/host/provider-hub.js` 的路由同步与发现调用，并运行 `ds-bot/test/provider-hub.test.js`、`ds-bot/test/model-hub-page.test.js` 和 `app/test/cross-package-boundary.test.mjs`。

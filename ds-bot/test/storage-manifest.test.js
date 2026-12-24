@@ -164,6 +164,21 @@ test('storage-manifest is a zero-dependency pure module with valid, unique entri
   assert.equal(manifestEntry('state.lock')?.moveWithData, false)
   assert.equal(manifestEntry('inflight.json')?.moveWithData, false)
   assert.equal(manifestEntry('workspace')?.moveWithData, false)
+
+  for (const name of ['envisager', 'proactive', 'projects', 'wiki', 'ephemeral', 'harness-runs', 'worktrees']) {
+    const localEntry = manifestEntry(name)
+    assert.ok(localEntry, `local module data entry missing: ${name}`)
+    assert.equal(localEntry.scope, 'bot-home', `${name} scope`)
+    assert.equal(localEntry.kind, 'dir', `${name} kind`)
+    assert.equal(localEntry.privacyTier, 'none', `${name} must stay privacy-neutral until upgraded explicitly`)
+    assert.equal(localEntry.hideFromBots, false, `${name} hideFromBots`)
+  }
+  assert.equal(manifestEntry('worktrees')?.moveWithData, false)
+  const localLists = derivePrivacyLists()
+  for (const name of ['envisager', 'proactive', 'projects', 'wiki', 'ephemeral', 'harness-runs', 'worktrees']) {
+    assert.equal(localLists.hostProtectedBotHomeDirs.includes(name), false, `${name} must not enter host protection implicitly`)
+    assert.equal(localLists.sharedBotHomeDirs.includes(name), false, `${name} must not enter shared host protection implicitly`)
+  }
   assert.equal(manifestEntry('browser-profiles/*/cookies.json')?.owner, 'src/host/browser/session.js')
   assert.equal(manifestEntry('plugin-catalog-cache.json')?.rebuildable, true)
   assert.equal(manifestEntry('plugin-kill-list.json')?.hideFromBots, true)

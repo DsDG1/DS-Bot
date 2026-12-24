@@ -73,6 +73,19 @@ DS Bot 的核心产品能力（单 Bot 连续对话自动换段、多 Bot 群聊
 - 静态 `rt` 契约守卫检查成员存在性与单提供方约束，方法参数与返回值类型校验将随后续模块边界收口逐步补齐。
 - 插件热重载会重置内存态，步骤 9 完成前仍由 `adoptLiveWork` 与各模块局部清理兜底。
 
+## 当前完成度
+
+- Step 1 `rt` 成员契约与归属守卫：已完成（`scripts/rt-contract.mjs`、`rt-contract-baseline.json`、`rt-types.d.ts`）。
+- Step 2 路由增量注册表：部分完成；已注册 25 个路由域，内联 `switch` 剩 198 个 `case`（基线已从 204 收紧到 198）。
+- Step 3 drop-in UI 插件门禁：已完成（`app/engine/ui-plugins.js` + `ui-plugin-gate.js`）。
+- Step 4 统一持久化清单：部分完成；核心宿主与本地模块数据目录已登记，后续新增数据仍需逐项补登。
+- Step 5 `privacy.js` 结构瘦身与冻结词法模拟：未完成。
+- Step 6 提交时写租约断言：已补齐 `secrets.json`、`ledger`、`memory` 提交点。
+- Step 7 中间件顺序快照与 `store.js` 上行解耦：未完成。
+- Step 8 按真实内聚度逐簇抽取叶子模块：部分完成；已抽离 `chat-history.js` 与 `group-lines.js` 的纯函数段，`parts.js` / `groups.js` 继续保留运行编排。
+- Step 9 `dsh-adapter.js` 认领状态独立与内存态寿命声明：未完成。
+
 ## 变更
 
 - 2026-12-04：初版定稿（经异构模型独立源码审查修订），落地 Step 1 `rt` 契约守卫并清理 4 处悬空调用（#3140）。
+- 2026-12-24：温和清理第一批：抽离 `chat-history.js` 与 `group-lines.js` 纯函数并进行 re-export；内联路由基线从 204 收紧到 198，`bot-task-*` 迁入 `botTaskRoutes`；`storage-manifest.js` 补齐本地 PA 模块数据目录（保持隐私中性）；新增对应的回归断言。

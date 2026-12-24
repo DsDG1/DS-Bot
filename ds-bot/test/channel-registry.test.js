@@ -12,9 +12,9 @@ import { fakeContext } from './fake-ctx.js'
 
 const PLUGIN_ROOT = resolve(import.meta.dirname, '..')
 // Ratchet baseline for remaining inline `switch (endpoint)` cases in `src/host/channel.js`
-// (#3140 Step 2: 212 original cases minus 3 `diagnostics` and 5 `telemetry` pilot routes).
+// (#3140 Step 2: 212 original cases minus diagnostics/telemetry pilot routes and the bot-task-* domain).
 // This number may only move down as domains migrate onto `registerChannelRoutes`.
-const MAX_INLINE_CHANNEL_CASES = 204
+const MAX_INLINE_CHANNEL_CASES = 198
 
 const TEAM = {
   version: 1,
@@ -428,6 +428,37 @@ test('pilot diagnostics and telemetry routes dispatch through the registry with 
       error: { code: 'bot/read-only', message: 'The team is open elsewhere', details: {} },
     }, ep)
   }
+})
+
+test('bot task routes register outside the inline switch with read-only task-read and retired write errors', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'dsb-registry-bot-tasks-'))
+  writeFileSync(join(home, 'state.json'), JSON.stringify(TEAM))
+  const { ctx, rt, call } = openRuntime(home)
+  t.after(async () => { await ctx.dispose(); rmSync(home, { recursive: true, force: true, maxRetries: 5 }) })
+
+  const byName = new Map(rt.channelRoutes().map(entry => [entry.endpoint, entry]))
+  assert.deepEqual(byName.get('bot-task-read'), {
+    endpoint: 'bot-task-read', domain: 'bot-tasks', kind: 'registered', readOnly: true,
+  })
+  for (const ep of ['bot-stop-task', 'bot-task-send']) {
+    assert.deepEqual(byName.get(ep), {
+      endpoint: ep, domain: 'bot-tasks', kind: 'registered', readOnly: false,
+    }, ep)
+    assert.deepEqual(await call(ep, { botId: 'm1', taskId: 'k1' }), {
+      ok: false,
+      error: { code: 'bot/unsupported', message: 'Per-Bot background task sessions were retired (#2808).', details: {} },
+    }, ep)
+  }
+
+  rt.readOnly = () => 'The team is open elsewhere'
+  const read = await call('bot-task-read', { botId: 'm1', taskId: 'k1' })
+  assert.equal(read.ok, false)
+  assert.equal(read.error.code, 'bot/not-found')
+  const write = await call('bot-task-send', { botId: 'm1', taskId: 'k1', text: 'hi' })
+  assert.deepEqual(write, {
+    ok: false,
+    error: { code: 'bot/read-only', message: 'The team is open elsewhere', details: {} },
+  })
 })
 
 test('local-agent account routes register outside the inline switch with accounts and login-status read-only', async (t) => {

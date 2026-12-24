@@ -27,6 +27,25 @@ const MAX_TIMER_MS = 2_147_483_647
 const retiredError = (message = 'Per-Bot background task sessions have been retired. Queue your message or delegate to another Bot.') =>
   Object.assign(new Error(message), { code: 'bot/unsupported' })
 
+export function botTaskRoutes(rt) {
+  const retired = () => {
+    throw Object.assign(new Error('Per-Bot background task sessions were retired (#2808).'), { code: 'bot/unsupported' })
+  }
+  return {
+    'bot-stop-task': { readOnly: false, handler: retired },
+    'bot-task-send': { readOnly: false, handler: retired },
+    'bot-task-read': {
+      readOnly: true,
+      handler: async ({ body }) => {
+        await rt.load()
+        const bot = rt.botOf(String(body.botId ?? ''))
+        if (bot === undefined) throw Object.assign(new Error('Unknown Bot'), { code: 'bot/not-found' })
+        return await rt.taskPage(bot.id, String(body.taskId ?? ''), body.cursor, body.steps === true)
+      },
+    },
+  }
+}
+
 export function install(rt) {
   const { ctx, state } = rt
   let disposed = false
@@ -174,7 +193,7 @@ export function install(rt) {
 
   ctx.effect?.(() => () => {
     disposed = true
-    for (const finish of [...activeAdmissionWaiters]) finish()
+    for (const finish of activeAdmissionWaiters) finish()
     stopRetiringTasks()
     admittedRpcIds.clear()
     admittedLogicalRpcIds.clear()
